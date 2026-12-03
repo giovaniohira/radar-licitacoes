@@ -402,6 +402,11 @@ table.table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .prontos ul { margin: 4px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; }
 .prontos li { display: flex; align-items: center; gap: 8px; }
 .prontos li span { flex: 1; text-decoration: line-through; color: var(--subtle); }
+.ganhou { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; }
+.ganhou li { display: grid; gap: 2px; min-width: 0; }
+.ganhou li > b { font-weight: 550; font-size: 13px; }
+.ganhou-mais summary { cursor: pointer; width: fit-content; min-height: 32px; display: flex; align-items: center; font-size: 13px; font-weight: 550; color: var(--brand-text); }
+.ganhou-mais .ganhou { margin-top: 8px; }
 .add-row { display: flex; gap: 6px; }
 .note { font-size: 13px; padding: 10px 12px; background: var(--bg); border-radius: var(--r); white-space: pre-wrap; }
 .note small { display: block; color: var(--subtle); font-size: 12px; }
