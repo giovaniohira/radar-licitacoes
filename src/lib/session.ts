@@ -8,6 +8,8 @@ import { query } from "./db";
 export interface User {
   id: number;
   email: string;
+  /** End of the trial or of the paid month (AbacatePay webhook). */
+  acesso_ate: Date;
 }
 
 export async function currentUser(): Promise<User | null> {
@@ -17,7 +19,7 @@ export async function currentUser(): Promise<User | null> {
   if (!s) return null;
   // sessoes_desde is set by "sair de todos os dispositivos"; older sessions stop working.
   const rows = await query<User>(
-    `select id, email from users where id = $1 and (sessoes_desde is null or sessoes_desde <= to_timestamp($2))`,
+    `select id, email, acesso_ate from users where id = $1 and (sessoes_desde is null or sessoes_desde <= to_timestamp($2))`,
     [s.id, s.emitida],
   );
   return rows[0] ?? null;
@@ -26,5 +28,12 @@ export async function currentUser(): Promise<User | null> {
 export async function requireUser(): Promise<User> {
   const user = await currentUser();
   if (!user) redirect("/entrar");
+  return user;
+}
+
+/** Paid features: an account whose trial or paid month ended goes to the subscription section of /conta. */
+export async function requirePlano(): Promise<User> {
+  const user = await requireUser();
+  if (user.acesso_ate < new Date()) redirect("/conta?assinatura=expirou#assinatura");
   return user;
 }

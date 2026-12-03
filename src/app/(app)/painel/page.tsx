@@ -15,7 +15,7 @@ import { AVISO_DA_SECAO, partesDoItem, recomprasEnviadas, type Contrato } from "
 import { ETAPAS, etapaLabel, listPipeline, vencendo, type Etapa, type PipelineItem } from "@/lib/pipeline";
 import { buildSearch, type EditalResumo } from "@/lib/search";
 import { resumoConfigurado } from "@/lib/summary-tipos";
-import { requireUser } from "@/lib/session";
+import { requirePlano } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Hoje", robots: { index: false } };
 
@@ -262,7 +262,7 @@ function RecomprasCard({ contratos }: { contratos: Contrato[] }) {
 
 async function Overview({ searchParams }: Pick<PageProps<"/painel">, "searchParams">) {
   await connection();
-  const user = await requireUser();
+  const user = await requirePlano();
   // "Acompanhar" clicked before the account existed: finish it and go back to the company (see /seguir/retorno).
   if ((await cookies()).get(COOKIE_SEGUIR)) redirect("/seguir/retorno");
   const sp = await searchParams;

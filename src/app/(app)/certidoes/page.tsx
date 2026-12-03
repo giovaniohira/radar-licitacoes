@@ -8,7 +8,7 @@ import { Loading, PageHead } from "@/components/ui";
 import { MAX_OUTRAS, TIPOS_FIXOS, estadoDaCertidao, hojeBR, listarCertidoes, nomeDaCertidao, type Certidao } from "@/lib/certidoes";
 import { pool } from "@/lib/db";
 import { first } from "@/lib/params";
-import { requireUser } from "@/lib/session";
+import { requirePlano } from "@/lib/session";
 import { apagarCertidaoForm, salvarCertidaoForm } from "../../actions/certidoes";
 
 export const metadata: Metadata = { title: "Certidões", robots: { index: false } };
@@ -31,7 +31,7 @@ function Apagar({ id, rotulo }: { id: number; rotulo: string }) {
 
 async function Certidoes({ searchParams }: PageProps<"/certidoes">) {
   await connection();
-  const user = await requireUser();
+  const user = await requirePlano();
   const sp = await searchParams;
   const hoje = hojeBR();
   const todas = await listarCertidoes(pool(), user.id);

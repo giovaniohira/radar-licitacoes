@@ -9,7 +9,7 @@ import { pool } from "@/lib/db";
 import { formatBRLCompact, formatData, formatInt, frase, nome, tituloCurto } from "@/lib/format";
 import { first } from "@/lib/params";
 import { etapaLabel, listPipeline } from "@/lib/pipeline";
-import { requireUser } from "@/lib/session";
+import { requirePlano } from "@/lib/session";
 import { Board } from "./Board";
 
 export const metadata: Metadata = { title: "Minhas disputas", robots: { index: false } };
@@ -18,7 +18,7 @@ const EM_DISPUTA = ["triagem", "analise", "preparando", "enviada"];
 
 async function Pipeline({ searchParams }: PageProps<"/pipeline">) {
   await connection();
-  const user = await requireUser();
+  const user = await requirePlano();
   const lista = first((await searchParams).view) === "lista";
   const itens = await listPipeline(pool(), user.id);
   const selos = selosDoPipeline(itens, await listarCertidoes(pool(), user.id), hojeBR());

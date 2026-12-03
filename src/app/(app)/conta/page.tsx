@@ -4,8 +4,11 @@ import { Loading, PageHead } from "@/components/ui";
 import { SubmitButton } from "@/components/SubmitButton";
 import { formatCnpj, icsToken } from "@/lib/auth";
 import { query } from "@/lib/db";
+import { PRECO_MENSAL } from "@/lib/empresa";
+import { formatDia } from "@/lib/format";
 import { first } from "@/lib/params";
 import { requireUser } from "@/lib/session";
+import { assinar, gerenciarAssinatura } from "../../actions/assinatura";
 import { excluirConta, sairDeTodos } from "../../actions/auth";
 import { CopiarAgenda, SalvarCnpj, TrocarEmail, TrocarSenha } from "./TrocarEmail";
 
@@ -16,12 +19,49 @@ async function Conta({ searchParams }: PageProps<"/conta">) {
   const sp = await searchParams;
   const appUrl = process.env.APP_URL ?? "http://localhost:3000";
   const ics = `${appUrl}/pipeline.ics?u=${user.id}&t=${icsToken(user.id)}`;
-  const [conta] = await query<{ tem_senha: boolean; cnpj: string | null }>(`select senha_hash is not null as tem_senha, cnpj from users where id = $1`, [user.id]);
+  const [conta] = await query<{ tem_senha: boolean; cnpj: string | null; acesso_ate: Date; assinante: boolean; cliente: boolean }>(
+    `select senha_hash is not null as tem_senha, cnpj, acesso_ate, abacate_assinatura is not null as assinante, abacate_cliente is not null as cliente
+     from users where id = $1`,
+    [user.id],
+  );
+  const ate = formatDia(conta?.acesso_ate);
+  const expirou = !conta || conta.acesso_ate < new Date();
   return (
     <div className="page narrow" style={{ gap: 20 }}>
       <PageHead title="Conta" sub="Você entra com e-mail ou CNPJ e senha, ou com um link no seu e-mail." />
       {first(sp.ok) && <div className="notice ok">E-mail atualizado.</div>}
       {first(sp.erro) && <div className="notice">Não deu para trocar: esse e-mail passou a ter outra conta no Vencedital.</div>}
+
+      <section id="assinatura" className="card">
+        <div className="card-head">
+          <h2>Assinatura</h2>
+        </div>
+        <div className="sec-body vert">
+          {first(sp.assinatura) === "ok" && <div className="notice ok">Pagamento recebido. A assinatura aparece aqui assim que o AbacatePay confirmar, em poucos segundos.</div>}
+          {first(sp.assinatura) === "expirou" && <div className="notice">Seu acesso terminou. Assine para voltar a usar o painel, os alertas e as disputas.</div>}
+          {first(sp.assinatura) === "erro" && <div className="notice">Não deu para abrir o pagamento agora. Tente de novo em alguns minutos.</div>}
+          <p className="small muted">
+            {conta?.assinante
+              ? `Assinatura ativa: R$ ${PRECO_MENSAL} por mês, renovada automaticamente. Pago até ${ate}.`
+              : expirou
+                ? `Seu acesso terminou em ${ate}. Assine para continuar recebendo os alertas.`
+                : `Seu acesso vai até ${ate}. Assinando agora, a cobrança de R$ ${PRECO_MENSAL} por mês começa hoje.`}
+          </p>
+          <div className="row">
+            {!conta?.assinante && (
+              <form action={assinar}>
+                <SubmitButton className="btn btn-primary">Assinar por R$ {PRECO_MENSAL}/mês</SubmitButton>
+              </form>
+            )}
+            {conta?.cliente && (
+              <form action={gerenciarAssinatura}>
+                <SubmitButton className="btn">{conta.assinante ? "Gerenciar assinatura" : "Ver pagamentos"}</SubmitButton>
+              </form>
+            )}
+          </div>
+          <p className="small muted">O pagamento é feito no AbacatePay. Trocar o cartão, ver recibos e cancelar ficam em Gerenciar assinatura.</p>
+        </div>
+      </section>
 
       <section className="card">
         <div className="card-head">

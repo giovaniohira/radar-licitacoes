@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { apagarCertidao, salvarCertidao } from "@/lib/certidoes";
 import { pool } from "@/lib/db";
-import { requireUser } from "@/lib/session";
+import { requirePlano } from "@/lib/session";
 
 function volta(extra: string): never {
   revalidatePath("/certidoes");
@@ -15,7 +15,7 @@ function volta(extra: string): never {
 
 /** Creates or edits one certificate. Errors come back in the URL, which the page shows as a notice. */
 export async function salvarCertidaoForm(form: FormData) {
-  const user = await requireUser();
+  const user = await requirePlano();
   const id = Number(form.get("id")) || undefined;
   const tipo = String(form.get("tipo") ?? "");
   const erro = await salvarCertidao(pool(), user.id, {
@@ -28,7 +28,7 @@ export async function salvarCertidaoForm(form: FormData) {
 }
 
 export async function apagarCertidaoForm(form: FormData) {
-  const user = await requireUser();
+  const user = await requirePlano();
   const id = Number(form.get("id"));
   if (Number.isInteger(id) && id > 0) await apagarCertidao(pool(), user.id, id);
   volta("?apagada=1");

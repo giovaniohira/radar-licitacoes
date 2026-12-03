@@ -206,7 +206,7 @@ export interface DigestDoUsuario {
 export async function montarDigests(db: Pool): Promise<DigestDoUsuario[]> {
   const alerts = (
     await db.query<Alert & { email: string }>(
-      `select a.*, u.email from alerts a join users u on u.id = a.user_id where a.ativo order by a.user_id, a.id`,
+      `select a.*, u.email from alerts a join users u on u.id = a.user_id where a.ativo and u.acesso_ate > now() order by a.user_id, a.id`,
     )
   ).rows;
   const porUsuario = new Map<string, (Alert & { email: string })[]>();
