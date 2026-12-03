@@ -21,6 +21,8 @@ export const EMPRESA = {
 export const DOCUMENTOS = { versao: "1.0", publicadoEm: "21 de novembro de 2026" };
 
 export const PRECO_MENSAL = 97;
+/** Annual plan: ten months for the price of twelve. */
+export const PRECO_ANUAL = 970;
 export const DIAS_TESTE = 14;
 
 /** "OHIRA TECNOLOGIA LTDA., CNPJ …, Porto Velho-RO" with only the fields that are known. */

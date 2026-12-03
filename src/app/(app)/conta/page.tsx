@@ -4,7 +4,7 @@ import { Loading, PageHead } from "@/components/ui";
 import { SubmitButton } from "@/components/SubmitButton";
 import { formatCnpj, icsToken } from "@/lib/auth";
 import { query } from "@/lib/db";
-import { PRECO_MENSAL } from "@/lib/empresa";
+import { PRECO_ANUAL, PRECO_MENSAL } from "@/lib/empresa";
 import { formatDia } from "@/lib/format";
 import { first } from "@/lib/params";
 import { requireUser } from "@/lib/session";
@@ -42,15 +42,20 @@ async function Conta({ searchParams }: PageProps<"/conta">) {
           {first(sp.assinatura) === "erro" && <div className="notice">Não deu para abrir o pagamento agora. Tente de novo em alguns minutos.</div>}
           <p className="small muted">
             {conta?.assinante
-              ? `Assinatura ativa: R$ ${PRECO_MENSAL} por mês, renovada automaticamente. Pago até ${ate}.`
+              ? `Assinatura ativa, renovada automaticamente. Pago até ${ate}.`
               : expirou
                 ? `Seu acesso terminou em ${ate}. Assine para continuar recebendo os alertas.`
-                : `Seu acesso vai até ${ate}. Assinando agora, a cobrança de R$ ${PRECO_MENSAL} por mês começa hoje.`}
+                : `Seu acesso vai até ${ate}. Assinando agora, a cobrança começa hoje.`}
           </p>
           <div className="row">
             {!conta?.assinante && (
-              <form action={assinar}>
-                <SubmitButton className="btn btn-primary">Assinar por R$ {PRECO_MENSAL}/mês</SubmitButton>
+              <form action={assinar} className="row">
+                <SubmitButton className="btn btn-primary" name="plano" value="mensal">
+                  Assinar por R$ {PRECO_MENSAL}/mês
+                </SubmitButton>
+                <SubmitButton className="btn" name="plano" value="anual">
+                  R$ {PRECO_ANUAL}/ano (2 meses grátis)
+                </SubmitButton>
               </form>
             )}
             {conta?.cliente && (

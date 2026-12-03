@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { DIAS_TESTE, DOCUMENTOS, EMPRESA, PRECO_MENSAL, quemSomos } from "@/lib/empresa";
+import { DIAS_TESTE, DOCUMENTOS, EMPRESA, PRECO_ANUAL, PRECO_MENSAL, quemSomos } from "@/lib/empresa";
 
 export const metadata: Metadata = {
   title: "Termos de Uso",
@@ -47,7 +47,7 @@ export default function Termos() {
           <strong>Teste grátis de {DIAS_TESTE} dias, sem cartão</strong>, um por empresa. Nada é cobrado sem que você assine.
         </li>
         <li>
-          <strong>Preço: R$ {PRECO_MENSAL}/mês</strong>, renovado automaticamente a cada mês até você cancelar. Pagamento por Pix, cartão ou boleto,
+          <strong>Preço: R$ {PRECO_MENSAL}/mês ou R$ {PRECO_ANUAL}/ano</strong>, renovado automaticamente a cada período (mês ou ano) até você cancelar. Pagamento por Pix, cartão ou boleto,
           conforme as opções do pagamento. Não guardamos dados de cartão.
         </li>
         <li>Emitimos nota fiscal de serviço para cada pagamento.</li>

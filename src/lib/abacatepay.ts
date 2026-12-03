@@ -5,8 +5,11 @@ import { timingSafeEqual } from "node:crypto";
 import type { Pool } from "pg";
 
 const BASE = "https://api.abacatepay.com/v2";
-/** One paid month plus room for the card retries (3 tries, one a day) before the renewal is given up. */
-const PERIODO = "1 month 5 days";
+export type Plano = "mensal" | "anual";
+/** Products created once in the AbacatePay dashboard (one per environment): prod_... ids. */
+const PRODUTO: Record<Plano, string> = { mensal: "ABACATEPAY_PRODUTO_MENSAL", anual: "ABACATEPAY_PRODUTO_ANUAL" };
+/** One paid cycle plus room for the card retries (3 tries, one a day) before the renewal is given up. */
+const periodo = (frequencia: unknown) => (frequencia === "ANNUALLY" ? "1 year 5 days" : "1 month 5 days");
 
 async function api<T>(caminho: string, corpo: unknown): Promise<T> {
   const key = process.env.ABACATEPAY_API_KEY;
@@ -28,10 +31,10 @@ export function usuarioDo(externalId: unknown): number | null {
   return m ? Number(m[1]) : null;
 }
 
-/** Hosted checkout URL for the monthly plan (product created once in the AbacatePay dashboard, id in ABACATEPAY_PRODUTO). */
-export async function criarCheckout(userId: number): Promise<string> {
-  const produto = process.env.ABACATEPAY_PRODUTO;
-  if (!produto) throw new Error("ABACATEPAY_PRODUTO não definido");
+/** Hosted checkout URL for the monthly or annual plan. */
+export async function criarCheckout(userId: number, plano: Plano): Promise<string> {
+  const produto = process.env[PRODUTO[plano]];
+  if (!produto) throw new Error(`${PRODUTO[plano]} não definido`);
   const app = process.env.APP_URL ?? "http://localhost:3000";
   const bill = await api<{ url: string }>("/subscriptions/create", {
     items: [{ id: produto, quantity: 1 }],
@@ -62,7 +65,7 @@ export interface Evento {
   id: string;
   event: string;
   data?: {
-    subscription?: { id?: string; cancelPolicy?: string | null };
+    subscription?: { id?: string; cancelPolicy?: string | null; frequency?: string };
     customer?: { id?: string };
     checkout?: { id?: string; externalId?: string };
   };
@@ -87,10 +90,10 @@ export async function aplicarEvento(db: Pool, ev: Evento): Promise<void> {
         case "subscription.trial_started":
           // ponytail: a stale retry of "renewed" landing after "cancelled" sets abacate_assinatura again; access still lapses on its own.
           await client.query(
-            `update users set acesso_ate = greatest(acesso_ate, now() + interval '${PERIODO}'),
+            `update users set acesso_ate = greatest(acesso_ate, now() + $5::interval),
                abacate_cliente = $2, abacate_checkout = $3, abacate_assinatura = $4
              where id = $1`,
-            [userId, ev.data?.customer?.id ?? null, ev.data?.checkout?.id ?? null, subs],
+            [userId, ev.data?.customer?.id ?? null, ev.data?.checkout?.id ?? null, subs, periodo(ev.data?.subscription?.frequency)],
           );
           break;
         case "subscription.cancelled":
