@@ -9,7 +9,7 @@ import { JsonLd } from "@/components/JsonLd";
 import { editalHref, type EditalLinha } from "@/components/ui";
 import { MAX_ALERTAS } from "@/lib/alerts";
 import { query } from "@/lib/db";
-import { DIAS_TESTE, EMPRESA, PRECO_MENSAL } from "@/lib/empresa";
+import { DIAS_TESTE, EMPRESA, PRECO_ANUAL, PRECO_MENSAL } from "@/lib/empresa";
 import { formatBRLCompact, formatDia, formatInt, frase, nome, tituloCurto } from "@/lib/format";
 import { landing, siteUrl } from "@/lib/schema";
 import { LIMITE_DIARIO } from "@/lib/summary";
@@ -335,6 +335,7 @@ export default function Home() {
                 <b className="num">R$ {PRECO_MENSAL}</b>
                 <span>/mês</span>
               </p>
+              <p className="desc">Ou R$ {PRECO_ANUAL} por ano: 2 meses grátis.</p>
               <ul className="inclui">
                 <li>Até {MAX_ALERTAS} alertas, num só e-mail por dia</li>
                 <li>{LIMITE_DIARIO} resumos por IA por dia</li>

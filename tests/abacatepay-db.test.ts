@@ -65,6 +65,13 @@ describe.skipIf(!url)("abacatepay webhook (banco)", () => {
     expect((await estado()).dias).toBeGreaterThanOrEqual(33);
   });
 
+  it("plano anual estende um ano", async () => {
+    const anual: Evento = { ...ev("log_a1", "subscription.renewed"), data: { ...ev("x", "x").data, subscription: { id: "subs_1", frequency: "ANNUALLY" } } };
+    await aplicarEvento(pool(), anual);
+    expect((await estado()).dias).toBeGreaterThanOrEqual(365);
+    await pool().query(`update users set acesso_ate = now() + interval '35 days' where id = $1`, [user]);
+  });
+
   it("cancelamento no portal mantém o mês pago; reembolso corta na hora", async () => {
     await aplicarEvento(pool(), ev("log_3", "subscription.cancelled", "NEXT_CYCLE"));
     expect((await estado())).toMatchObject({ subs: null });
@@ -77,7 +84,7 @@ describe.skipIf(!url)("abacatepay webhook (banco)", () => {
   it("evento de checkout que não é nosso só fica registrado", async () => {
     await aplicarEvento(pool(), { id: "log_6", event: "subscription.completed", data: { checkout: { externalId: "outro" } } });
     const n = await pool().query(`select count(*)::int as n from abacate_eventos`);
-    expect(n.rows[0].n).toBe(6);
+    expect(n.rows[0].n).toBe(7);
   });
 
   it("conta expirada sai dos e-mails diários", async () => {
