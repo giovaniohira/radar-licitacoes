@@ -1,4 +1,5 @@
 import type Anthropic from "@anthropic-ai/sdk";
+import { deflateRawSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
 import { downloadPdf, ResumoError, summarizePdf, type Resumo } from "@/lib/summary";
 
@@ -13,6 +14,39 @@ const resumo: Resumo = {
   local_entrega_execucao: "Sede da prefeitura",
   pontos_de_atencao: ["Amostra em 3 dias úteis"],
 };
+
+/** A minimal deflated ZIP, enough for pdfDoZip (CRC left at 0: the reader does not check it). */
+function fazerZip(arquivos: Record<string, string>): Buffer {
+  const locais: Buffer[] = [];
+  const centrais: Buffer[] = [];
+  let offset = 0;
+  for (const [nome, conteudo] of Object.entries(arquivos)) {
+    const n = Buffer.from(nome);
+    const dados = deflateRawSync(Buffer.from(conteudo));
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(8, 8);
+    local.writeUInt32LE(dados.length, 18);
+    local.writeUInt16LE(n.length, 26);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(0x800, 8);
+    central.writeUInt16LE(8, 10);
+    central.writeUInt32LE(dados.length, 20);
+    central.writeUInt16LE(n.length, 28);
+    central.writeUInt32LE(offset, 42);
+    locais.push(local, n, dados);
+    centrais.push(central, n);
+    offset += 30 + n.length + dados.length;
+  }
+  const cd = Buffer.concat(centrais);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(Object.keys(arquivos).length, 10);
+  eocd.writeUInt32LE(cd.length, 12);
+  eocd.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locais, cd, eocd]);
+}
 
 function fakeClient(response: object) {
   const parse = vi.fn().mockResolvedValue(response);
@@ -47,9 +81,16 @@ describe("downloadPdf", () => {
     const f = vi.fn().mockResolvedValue(new Response("%PDF-1.4 ...", { status: 200 }));
     await expect(downloadPdf("http://x", f)).resolves.toBeInstanceOf(Buffer);
   });
-  it("rejects ZIPs and oversized files", async () => {
-    const zip = vi.fn().mockResolvedValue(new Response("PK\u0003\u0004...", { status: 200 }));
-    await expect(downloadPdf("http://x", zip)).rejects.toThrow("não é um PDF");
+  it("takes the edital PDF out of a ZIP, skipping annexes", async () => {
+    const zip = fazerZip({ "Anexo I - Planilha.pdf": "%PDF-anexo", "EDITAL PE 12-2026.pdf": "%PDF-edital", "leia.txt": "x" });
+    const f = vi.fn().mockResolvedValue(new Response(new Uint8Array(zip), { status: 200 }));
+    expect((await downloadPdf("http://x", f)).toString()).toBe("%PDF-edital");
+  });
+  it("rejects ZIPs without a PDF, DOCs and oversized files", async () => {
+    const semPdf = vi.fn().mockResolvedValue(new Response(new Uint8Array(fazerZip({ "edital.docx": "x" })), { status: 200 }));
+    await expect(downloadPdf("http://x", semPdf)).rejects.toThrow("não tem PDF");
+    const doc = vi.fn().mockResolvedValue(new Response("ÐÏ\u0011à...", { status: 200 }));
+    await expect(downloadPdf("http://x", doc)).rejects.toThrow("não é um PDF");
     const big = vi.fn().mockResolvedValue(new Response("%PDF-", { status: 200, headers: { "content-length": String(30 * 1024 * 1024) } }));
     await expect(downloadPdf("http://x", big)).rejects.toThrow("25 MB");
   });
