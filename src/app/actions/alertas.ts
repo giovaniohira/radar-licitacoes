@@ -8,7 +8,7 @@ import { pool, query } from "@/lib/db";
 import { parseValor } from "@/lib/params";
 import { addToPipeline } from "@/lib/pipeline";
 import { buildSearch, type EditalResumo } from "@/lib/search";
-import { currentUser, requireUser } from "@/lib/session";
+import { currentUser, requirePlano } from "@/lib/session";
 import type { FormState } from "./auth";
 
 
@@ -42,13 +42,13 @@ async function inserir(userId: number, a: ReturnType<typeof parseAlerta>): Promi
 }
 
 export async function criarAlerta(_: FormState, form: FormData): Promise<FormState> {
-  const user = await requireUser();
+  const user = await requirePlano();
   const error = await inserir(user.id, parseAlerta(form));
   return error ? { error } : { ok: "Alerta criado. O primeiro resumo chega no próximo envio diário, às 7h." };
 }
 
 export async function atualizarAlerta(_: FormState, form: FormData): Promise<FormState> {
-  const user = await requireUser();
+  const user = await requirePlano();
   const a = parseAlerta(form);
   const error = invalido(a);
   if (error) return { error };
@@ -64,6 +64,7 @@ export async function atualizarAlerta(_: FormState, form: FormData): Promise<For
 export async function salvarBusca(form: FormData) {
   const user = await currentUser();
   if (!user) redirect("/entrar");
+  if (user.acesso_ate < new Date()) redirect("/conta?assinatura=expirou#assinatura");
   const error = await inserir(user.id, parseAlerta(form));
   redirect(error ? `/alertas?erro=${encodeURIComponent(error)}` : "/alertas?salvo=1");
 }
@@ -95,7 +96,7 @@ async function semCnpj(userId: number): Promise<boolean> {
 }
 
 export async function concluirOnboarding(_: FormState, form: FormData): Promise<FormState> {
-  const user = await requireUser();
+  const user = await requirePlano();
   if (await semCnpj(user.id)) return { error: "Falta o CNPJ da empresa: volte ao passo 1." };
   const error = await inserir(user.id, parseAlerta(form));
   if (error) return { error };
@@ -107,20 +108,20 @@ export async function concluirOnboarding(_: FormState, form: FormData): Promise<
 }
 
 export async function pularOnboarding() {
-  const user = await requireUser();
+  const user = await requirePlano();
   if (await semCnpj(user.id)) redirect("/boas-vindas");
   await query(`update users set onboarding_em = coalesce(onboarding_em, now()) where id = $1`, [user.id]);
   redirect("/painel");
 }
 
 export async function alternarAlerta(form: FormData) {
-  const user = await requireUser();
+  const user = await requirePlano();
   await query(`update alerts set ativo = not ativo where id = $1 and user_id = $2`, [Number(form.get("id")), user.id]);
   revalidatePath("/alertas");
 }
 
 export async function excluirAlerta(form: FormData) {
-  const user = await requireUser();
+  const user = await requirePlano();
   await query(`delete from alerts where id = $1 and user_id = $2`, [Number(form.get("id")), user.id]);
   revalidatePath("/alertas");
 }

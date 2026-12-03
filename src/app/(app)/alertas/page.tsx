@@ -10,7 +10,7 @@ import { formatBRLCompact, formatDia, formatInt, horasAtras, nome } from "@/lib/
 import { first } from "@/lib/params";
 import { MODALIDADES } from "@/lib/pncp";
 import { buildSearch } from "@/lib/search";
-import { requireUser } from "@/lib/session";
+import { requirePlano } from "@/lib/session";
 import { alternarAlerta, excluirAlerta } from "../../actions/alertas";
 import { pararForm } from "../../actions/concorrentes";
 import { NovoAlerta } from "./NovoAlerta";
@@ -53,7 +53,7 @@ function buscaUrl(a: AlertRow) {
 
 async function Alertas({ searchParams }: PageProps<"/alertas">) {
   await connection();
-  const user = await requireUser();
+  const user = await requirePlano();
   const sp = await searchParams;
   const alerts = await query<AlertRow>(
     `select a.*, (select count(*) from alert_envios e where e.alert_id = a.id) as enviados

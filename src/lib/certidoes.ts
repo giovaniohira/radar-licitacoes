@@ -150,7 +150,7 @@ export async function avisosPendentes(db: Pool, hoje: string): Promise<AvisoDoUs
   const { rows } = await db.query<Certidao & { email: string }>(
     `select c.id, c.tipo, c.nome, c.valida_ate::text as valida_ate, u.email
      from certidoes c join users u on u.id = c.user_id
-     where (c.valida_ate - $1::date) = any($2::int[])
+     where u.acesso_ate > now() and (c.valida_ate - $1::date) = any($2::int[])
        and not exists (select 1 from certidao_avisos a where a.certidao_id = c.id and a.dia = $1::date)
      order by u.email, c.valida_ate, c.id`,
     [hoje, DIAS_DE_AVISO],

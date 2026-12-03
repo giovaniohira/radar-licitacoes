@@ -68,7 +68,7 @@ export async function listarSeguidos(db: Pool, userId: number): Promise<Seguido[
 
 /** The users that follow someone: who may get an e-mail with only this section. */
 export async function usuariosQueSeguem(db: Pool): Promise<{ id: number; email: string }[]> {
-  return (await db.query<{ id: number; email: string }>(`select distinct u.id, u.email from concorrentes k join users u on u.id = k.user_id order by u.id`)).rows;
+  return (await db.query<{ id: number; email: string }>(`select distinct u.id, u.email from concorrentes k join users u on u.id = k.user_id where u.acesso_ate > now() order by u.id`)).rows;
 }
 
 const NOVOS = `from concorrentes k join contratos c on c.fornecedor_ni = k.fornecedor_ni
