@@ -37,6 +37,8 @@ async function inserir(userId: number, a: ReturnType<typeof parseAlerta>): Promi
     `insert into alerts (user_id, nome, palavras, ufs, modalidades, valor_min, valor_max) values ($1, $2, $3, $4, $5, $6, $7)`,
     [userId, a.nome, a.palavras, a.ufs, a.modalidades, a.valorMin, a.valorMax],
   );
+  // Creating an alert means the user wants the e-mail again, even after an unsubscribe.
+  await query(`update users set sem_email = false where id = $1 and sem_email`, [userId]);
   revalidatePath("/alertas");
   return null;
 }

@@ -9,7 +9,7 @@ import { formatDia } from "@/lib/format";
 import { first } from "@/lib/params";
 import { requireUser } from "@/lib/session";
 import { assinar, gerenciarAssinatura } from "../../actions/assinatura";
-import { excluirConta, sairDeTodos } from "../../actions/auth";
+import { definirEmails, excluirConta, sairDeTodos } from "../../actions/auth";
 import { CopiarAgenda, SalvarCnpj, TrocarEmail, TrocarSenha } from "./TrocarEmail";
 
 export const metadata: Metadata = { title: "Conta", robots: { index: false } };
@@ -19,8 +19,8 @@ async function Conta({ searchParams }: PageProps<"/conta">) {
   const sp = await searchParams;
   const appUrl = process.env.APP_URL ?? "http://localhost:3000";
   const ics = `${appUrl}/pipeline.ics?u=${user.id}&t=${icsToken(user.id)}`;
-  const [conta] = await query<{ tem_senha: boolean; cnpj: string | null; acesso_ate: Date; assinante: boolean; cliente: boolean }>(
-    `select senha_hash is not null as tem_senha, cnpj, acesso_ate, abacate_assinatura is not null as assinante, abacate_cliente is not null as cliente
+  const [conta] = await query<{ tem_senha: boolean; cnpj: string | null; acesso_ate: Date; assinante: boolean; cliente: boolean; sem_email: boolean }>(
+    `select senha_hash is not null as tem_senha, cnpj, acesso_ate, abacate_assinatura is not null as assinante, abacate_cliente is not null as cliente, sem_email
      from users where id = $1`,
     [user.id],
   );
@@ -76,6 +76,22 @@ async function Conta({ searchParams }: PageProps<"/conta">) {
           <p className="small muted">É para onde vão os links de acesso e o e-mail diário dos alertas, às 7h. Para trocar, confirme o novo endereço pelo link que mandamos para ele.</p>
           <TrocarEmail atual={user.email} />
         </div>
+      </section>
+
+      <section id="emails" className="card">
+        <div className="card-head">
+          <h2>E-mails diários</h2>
+          <span className={`pill${conta?.sem_email ? " urg" : " ok"}`}>{conta?.sem_email ? "Pausados" : "Ligados"}</span>
+        </div>
+        <form action={definirEmails} className="sec-body">
+          <p>
+            {conta?.sem_email
+              ? "Você pausou os e-mails: alertas, certidões e concorrentes não chegam. Os links de acesso continuam chegando."
+              : "Alertas às 7h, avisos de certidões e contratos de quem você acompanha."}
+          </p>
+          <input type="hidden" name="ligar" value={conta?.sem_email ? "1" : "0"} />
+          <SubmitButton className={conta?.sem_email ? "btn btn-primary" : "btn"}>{conta?.sem_email ? "Ligar os e-mails" : "Pausar os e-mails"}</SubmitButton>
+        </form>
       </section>
 
       <section className="card">
