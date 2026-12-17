@@ -3,6 +3,7 @@
 import { closePool, pool } from "../src/lib/db";
 import { prepararResumosDoDigest, sendDigests } from "../src/lib/alerts";
 import { hojeBR, ingestContratosDia, ingestDia } from "../src/lib/ingest";
+import { atualizarResumoMercado, resumoMercadoVelho } from "../src/lib/mercado";
 import { resumoConfigurado } from "../src/lib/summary-tipos";
 
 const INGEST_HOURS = [6, 12, 18];
@@ -58,6 +59,10 @@ async function tick() {
         const r = await prepararResumosDoDigest(pool(), { log: (m) => console.log(m) });
         return `${r.resumidos} novos de ${r.escolhidos} editais`;
       });
+    }
+    // Last in the slot: the /mercado snapshot reads the contracts ingested above. Also catches up after a failed run or a deploy.
+    if (hour === CONTRATOS_HOUR || (await resumoMercadoVelho(pool()))) {
+      await step("resumo do mercado", async () => `${await atualizarResumoMercado(pool())} visões`);
     }
     if (hour === DIGEST_HOUR) await step("digests", async () => `${await sendDigests(pool(), appUrl)} e-mails`);
   } finally {

@@ -5,7 +5,7 @@ import { umResumo } from "./fixtures/resumo";
 import { closePool, pool } from "@/lib/db";
 import { matchesForAlert, sendDigests, type Alert } from "@/lib/alerts";
 import { ingestDia, upsertContratacoes, upsertContratos } from "@/lib/ingest";
-import { analisar, contratosRecentes } from "@/lib/mercado";
+import { analisar, analisarMercado, atualizarResumoMercado, contratosRecentes, resumoMercadoVelho } from "@/lib/mercado";
 import { addToPipeline, listPipeline, moveCard } from "@/lib/pipeline";
 import { buscaDoEdital, contratoMaisAntigo, parecidosDoOrgao, parecidosNaUf, termosDoObjeto } from "@/lib/quemganhou";
 import type { PncpContratacao, PncpContrato, PncpPage } from "@/lib/pncp";
@@ -126,6 +126,18 @@ describe.skipIf(!url)("database", () => {
     expect(m.totais.contratos).toBe(recent.length);
     expect(m.fornecedores.every((f) => /^\d{14}$/.test(f.id))).toBe(true);
     expect(m.serie.reduce((n, p) => n + p.n, 0)).toBe(recent.length);
+    const [distintos] = (await db.query(`select count(distinct fornecedor_ni)::int as f, count(distinct orgao_cnpj)::int as o from contratos`)).rows;
+    expect(m.totais).toMatchObject({ fornecedores: distintos.f, orgaos: distintos.o });
+    expect(m.orgaos[0].nome).toBeTruthy();
+
+    // Without a keyword /mercado reads the daily snapshot, which matches the live figures.
+    expect(await resumoMercadoVelho(db)).toBe(true);
+    await atualizarResumoMercado(db, 1);
+    expect(await resumoMercadoVelho(db)).toBe(false);
+    expect(await analisarMercado(db, { dias: 30 })).toEqual(m);
+    await db.query(`update mercado_resumo set dados = '{"x": 1}' where uf = '' and dias = 30`);
+    expect(await analisarMercado(db, { dias: 30 })).toEqual({ x: 1 });
+    expect(await analisarMercado(db, { dias: 30, q: "x" })).not.toEqual({ x: 1 });
     const rows = await contratosRecentes(db, { orgao: recent[0].orgaoEntidade.cnpj, dias: 30 });
     expect(rows.every((r) => r.orgao_cnpj === recent[0].orgaoEntidade.cnpj)).toBe(true);
   });

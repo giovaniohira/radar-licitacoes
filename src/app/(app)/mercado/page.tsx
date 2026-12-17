@@ -10,7 +10,7 @@ import { Icon } from "@/components/icons";
 import { Empty, Kpi, Loading, PageHead } from "@/components/ui";
 import { pool, query } from "@/lib/db";
 import { formatBRL, formatBRLCompact, formatInt, nome } from "@/lib/format";
-import { PERIODOS, analisar } from "@/lib/mercado";
+import { PERIODOS, analisarMercado } from "@/lib/mercado";
 import { first, withParams } from "@/lib/params";
 import { buildSearch } from "@/lib/search";
 import { SETORES, UFS } from "@/lib/setores";
@@ -18,14 +18,13 @@ import { SETORES, UFS } from "@/lib/setores";
 // Static on purpose, like /buscar: filtered URLs share this canonical and robots.txt keeps crawlers off "/mercado?".
 export const metadata: Metadata = metadados("Quem compra e quem vence nas licitações do PNCP", "Contratos publicados no PNCP por órgão, fornecedor e valor: quem mais compra, quem mais vence e o contrato mediano, por ramo e estado.", "/mercado");
 
-// One analysis reads ~500k contracts and takes ~30 s on the production database (0.5 CPU). Contracts only
-// change at the 06h ingest, so each filter combination is cached for an hour and refreshed in the background:
-// visitors get the cached figures instead of waiting. CI warms the default view after each deploy.
+// Without a keyword the figures come from the daily snapshot (analisarMercado); with one, the full-text index keeps
+// the live query small. Each combination is still cached for an hour.
 async function analise(q: string, uf: string, dias: number) {
   "use cache";
   cacheLife("hours");
   const abertos = buildSearch({ palavras: q, ufs: uf ? [uf] : [] }, { limit: 1 });
-  const [m, [aberto]] = await Promise.all([analisar(pool(), { q, uf, dias }), query<{ total: string }>(abertos.sql, abertos.params)]);
+  const [m, [aberto]] = await Promise.all([analisarMercado(pool(), { q, uf, dias }), query<{ total: string }>(abertos.sql, abertos.params)]);
   return { m, nAbertos: Number(aberto?.total ?? 0) };
 }
 

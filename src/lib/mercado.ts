@@ -1,5 +1,8 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import type { Pool } from "pg";
+import { pausaParaRitmo } from "./ingest";
 import { toWebsearch } from "./search";
+import { UFS } from "./setores";
 
 /** Market questions over signed contracts: who buys, who wins, at what price. All SQL is parameterized. */
 export interface MercadoFiltro {
@@ -74,20 +77,28 @@ const ranking = (sql: string, limit?: number) =>
  */
 export const VALOR_PLAUSIVEL = `case when valor_global > (case when esfera = 'M' then 1e9 else 1e10 end) then null else valor_global end`;
 
+/** A top-10 ranking over the grouped CTE `g`, with the name read only for the 10 winners (names are not in the index). */
+const top10 = (g: string, nome: string) =>
+  ranking(`select id, (select ${nome}) as nome, n, valor from (select * from ${g} order by valor desc limit 10) t`);
+
 /**
- * Every Mercado figure from one pass over the period: the contracts table is wide (raw PNCP payload), so the
- * period is read once into the narrow CTE `c` and all aggregates run on that, instead of seven scans.
+ * Every Mercado figure from one pass over the period. The CTE `c` reads only columns that are in
+ * contratos_mercado_idx, so the period comes from an index-only scan instead of the wide table (raw PNCP payload).
+ * Buyers and suppliers are grouped once (`o`, `f`): the rankings and the distinct counts share that work.
  */
 export async function analisar(db: Pool, f: MercadoFiltro) {
   const { where, params, dias } = whereContratos(f);
   const sql = `with c as materialized (
-      select publicado_em, ${VALOR_PLAUSIVEL} as valor_global, fornecedor_ni, fornecedor, orgao_cnpj, orgao, uf, categoria
+      select publicado_em, ${VALOR_PLAUSIVEL} as valor_global, fornecedor_ni, orgao_cnpj, uf, categoria
       from contratos ${where}
-    )
+    ),
+    o as materialized (select orgao_cnpj as id, count(*)::int as n, coalesce(sum(valor_global), 0)::float8 as valor from c group by 1),
+    f as materialized (select fornecedor_ni as id, count(*)::int as n, coalesce(sum(valor_global), 0)::float8 as valor
+                       from c where fornecedor_ni is not null group by 1)
     select
       (select json_build_object(
                 'contratos', count(*), 'valor', coalesce(sum(valor_global), 0)::float8,
-                'fornecedores', count(distinct fornecedor_ni), 'orgaos', count(distinct orgao_cnpj),
+                'fornecedores', (select count(*) from f), 'orgaos', (select count(*) from o),
                 'mediana', (percentile_cont(0.5) within group (order by valor_global) filter (where valor_global > 0))::float8)
        from c) as totais,
       -- Every week of the period, including empty ones, so gaps show as gaps instead of wide bars.
@@ -96,9 +107,8 @@ export async function analisar(db: Pool, f: MercadoFiltro) {
          from generate_series(date_trunc('week', current_date - ${dias}::int), date_trunc('week', current_date), interval '1 week') w
          left join (select date_trunc('week', publicado_em)::date as semana, count(*)::int as n, sum(valor_global) as valor from c group by 1) s
            on s.semana = w::date) x) as serie,
-      ${ranking(`select orgao_cnpj as id, max(orgao) as nome, count(*)::int as n, coalesce(sum(valor_global), 0)::float8 as valor from c group by 1`, 10)} as orgaos,
-      ${ranking(`select fornecedor_ni as id, max(fornecedor) as nome, count(*)::int as n, coalesce(sum(valor_global), 0)::float8 as valor
-                 from c where fornecedor_ni is not null group by 1`, 10)} as fornecedores,
+      ${top10("o", "orgao from contratos where orgao_cnpj = t.id limit 1")} as orgaos,
+      ${top10("f", "fornecedor from contratos where fornecedor_ni = t.id and fornecedor is not null limit 1")} as fornecedores,
       ${ranking(`select uf as id, uf as nome, count(*)::int as n, coalesce(sum(valor_global), 0)::float8 as valor from c where uf is not null group by 1`)} as ufs,
       (select coalesce(json_agg(x order by x.faixa), '[]') from (
          select ${FAIXAS} as faixa, count(*)::int as n from c where valor_global > 0 group by 1) x) as faixas,
@@ -111,6 +121,47 @@ export async function analisar(db: Pool, f: MercadoFiltro) {
     )
   ).rows;
   return { ...r, faixas: r.faixas.map((x) => ({ ...x, faixa: x.faixa.split("|")[1] })) };
+}
+
+export type Analise = Awaited<ReturnType<typeof analisar>>;
+
+/**
+ * Without a keyword, a buyer or a supplier the period holds up to millions of contracts, too many to aggregate
+ * on request on the 1-CPU server. Those views (Brasil or one state, each period) are computed by the jobs
+ * container after the 06h ingest into mercado_resumo; anything else, or a missing snapshot, is computed live.
+ */
+export async function analisarMercado(db: Pool, f: MercadoFiltro): Promise<Analise> {
+  if (!f.q && !f.orgao && !f.fornecedor) {
+    const { rows } = await db.query<{ dados: Analise }>(
+      `select dados from mercado_resumo where uf = $1 and dias = $2 and gerado_em > now() - interval '30 hours'`,
+      [f.uf ?? "", f.dias ?? 90],
+    );
+    if (rows[0]) return rows[0].dados;
+  }
+  return analisar(db, f);
+}
+
+/** True when the snapshot is missing or older than a day: the 06h run failed, or this is a fresh database. */
+export async function resumoMercadoVelho(db: Pool) {
+  const { rows } = await db.query(`select 1 from mercado_resumo having coalesce(min(gerado_em), '-infinity') < now() - interval '24 hours'`);
+  return rows.length > 0;
+}
+
+/** Refreshes every snapshot. `ritmo` caps the share of time spent querying (Hostinger flags sustained CPU). */
+export async function atualizarResumoMercado(db: Pool, ritmo = 0.25) {
+  for (const dias of PERIODOS) {
+    for (const uf of ["", ...UFS]) {
+      const t0 = Date.now();
+      const dados = await analisar(db, { uf, dias });
+      await db.query(
+        `insert into mercado_resumo (uf, dias, dados) values ($1, $2, $3)
+         on conflict (uf, dias) do update set dados = excluded.dados, gerado_em = now()`,
+        [uf, dias, JSON.stringify(dados)],
+      );
+      await sleep(pausaParaRitmo(Date.now() - t0, ritmo));
+    }
+  }
+  return PERIODOS.length * (UFS.length + 1);
 }
 
 export interface ContratoLinha {
