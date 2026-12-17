@@ -15,7 +15,7 @@ import { siteUrl, trilha } from "@/lib/schema";
 import { tituloEdital } from "@/lib/seo";
 import { currentUser } from "@/lib/session";
 import type { Resumo } from "@/lib/summary";
-import { adicionarAoPipeline, mudarEtapa, removerDoPipeline } from "../../../actions/pipeline";
+import { mudarEtapa, removerDoPipeline } from "../../../actions/pipeline";
 import { Checklist, Notas } from "./Disputa";
 import { QuemJaGanhou } from "./QuemGanhou";
 import { ResumoIA } from "./ResumoIA";
@@ -69,39 +69,20 @@ function EtapaForm({ id, etapa, children, primaria }: { id: string; etapa: Etapa
   );
 }
 
-/** Stage bar plus the one thing to do next, with the buttons that do it. */
-function Disputa({ e, etapa, faltam, logado }: { e: Edital; etapa?: Etapa; faltam: number; logado: boolean }) {
-  const idx = !etapa ? -1 : etapa === "ganha" || etapa === "perdida" ? 4 : PASSOS.findIndex((p) => p.id === etapa);
+/**
+ * Stage bar plus the one thing to do next, with the buttons that do it. Only for an edital already in Minhas disputas:
+ * before that, the decision lives at the bottom of the AI summary (ResumoIA), next to what it is decided on.
+ */
+function Disputa({ e, etapa, faltam }: { e: Edital; etapa: Etapa; faltam: number }) {
+  const idx = etapa === "ganha" || etapa === "perdida" ? 4 : PASSOS.findIndex((p) => p.id === etapa);
   const cls = (i: number) => (i < idx || (i === 4 && idx === 4) ? "feito" : i === idx ? "atual" : undefined);
   const resultado = etapa === "ganha" ? "Ganha" : etapa === "perdida" ? "Perdida" : "Resultado";
   const ate = quando(e.encerramento);
 
   let texto: string;
   let botoes: ReactNode;
-  if (!logado) {
-    texto = "Decida se vale disputar este edital.";
-    botoes = (
-      <Link className="btn btn-primary" href="/entrar">
-        Entre para acompanhar
-      </Link>
-    );
-  } else if (!etapa) {
-    texto = "Decida se vale disputar este edital.";
-    botoes = (
-      <>
-        <form action={adicionarAoPipeline}>
-          <input type="hidden" name="edital" value={e.id} />
-          <SubmitButton className="btn btn-primary">Tenho interesse</SubmitButton>
-        </form>
-        <form action={adicionarAoPipeline}>
-          <input type="hidden" name="edital" value={e.id} />
-          <input type="hidden" name="etapa" value="descartada" />
-          <SubmitButton className="btn">Não é pra mim</SubmitButton>
-        </form>
-      </>
-    );
-  } else if (etapa === "triagem") {
-    texto = "Leia o resumo e decida se vale disputar.";
+  if (etapa === "triagem") {
+    texto = "Leia o resumo abaixo e decida se vale disputar.";
     botoes = (
       <>
         <EtapaForm id={e.id} etapa="analise" primaria>
@@ -190,7 +171,7 @@ function Disputa({ e, etapa, faltam, logado }: { e: Edital; etapa?: Etapa; falta
           );
           return (
             <li key={p.id} className={cls(i)}>
-              {etapa && etapa !== p.id ? (
+              {etapa !== p.id ? (
                 <form action={mudarEtapa} style={{ display: "contents" }}>
                   <input type="hidden" name="edital" value={e.id} />
                   <input type="hidden" name="etapa" value={p.id} />
@@ -361,7 +342,7 @@ async function Edital({ params }: PageProps<"/edital/[id]">) {
         </div>
       </header>
 
-      <Disputa e={e} etapa={p?.etapa} faltam={faltam} logado={!!user} />
+      {p && <Disputa e={e} etapa={p.etapa} faltam={faltam} />}
 
       <section aria-label="Dados principais" className="card facts">
         <div>
@@ -374,23 +355,31 @@ async function Edital({ params }: PageProps<"/edital/[id]">) {
           <b>{quando(e.encerramento)}</b>
           <small>{prazo(e.encerramento).replace(/^em /, "faltam ")}</small>
         </div>
+        {/* In the PNCP this is when proposals start being received, not the session (see lib/certidoes.ts). */}
         <div>
-          <span>Abertura das propostas</span>
+          <span>Recebe propostas desde</span>
           <b>{quando(e.abertura)}</b>
         </div>
-        <div>
-          <span>{resumo ? "Ganha quem" : "Situação"}</span>
-          <b style={{ fontSize: 17 }}>{resumo ? resumo.dados.criterio_julgamento : (e.situacao ?? "—")}</b>
-        </div>
+        {resumo && (
+          <div>
+            <span>Ganha quem</span>
+            <b style={{ fontSize: 17 }}>{resumo.dados.criterio_julgamento}</b>
+          </div>
+        )}
       </section>
-
-      <Suspense fallback={<section className="card card-pad" style={{ minHeight: 96 }}><p className="small muted">Buscando contratos parecidos deste órgão…</p></section>}>
-        <QuemJaGanhou cnpj={e.cnpj} objeto={e.objeto} excluir={`${e.orgao} ${e.municipio ?? ""} ${e.unidade ?? ""}`} uf={e.uf} esfera={e.esfera} />
-      </Suspense>
 
       <div className="cols">
         <div className="col-main">
-          <ResumoIA editalId={e.id} logado={!!user} inicial={resumo ? { resumo: resumo.dados, documento: resumo.documento } : null} detalhes={detalhes} />
+          <ResumoIA
+            editalId={e.id}
+            logado={!!user}
+            decidir={!!user && !p}
+            inicial={resumo ? { resumo: resumo.dados, documento: resumo.documento } : null}
+            detalhes={detalhes}
+          />
+        </div>
+
+        <aside className="col-side">
           <section className="card" style={{ overflow: "hidden" }}>
             <div className="card-head">
               <h2>Arquivos do edital</h2>
@@ -399,15 +388,16 @@ async function Edital({ params }: PageProps<"/edital/[id]">) {
               <Documentos e={e} />
             </Suspense>
           </section>
-        </div>
-
-        <aside className="col-side">
-          {det ? (
+          {det && (
             <>
               <Checklist editalId={e.id} inicial={det.checklist} temResumo={!!resumo} />
               <Notas editalId={e.id} inicial={det.notas} valorProposta={p?.valor_proposta ?? null} valorEstimado={e.valor_estimado} />
             </>
-          ) : (
+          )}
+          <Suspense fallback={<section className="card card-pad"><p className="small muted">Buscando contratos parecidos deste órgão…</p></section>}>
+            <QuemJaGanhou cnpj={e.cnpj} objeto={e.objeto} excluir={`${e.orgao} ${e.municipio ?? ""} ${e.unidade ?? ""}`} uf={e.uf} esfera={e.esfera} />
+          </Suspense>
+          {!det && (
             <section className="card card-pad stack">
               <div className="card-title">
                 <h2>Mais deste órgão</h2>
