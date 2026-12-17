@@ -189,6 +189,13 @@ export async function trocarEmail(_: FormState, form: FormData): Promise<FormSta
   return { ok: `Enviamos um link para ${email}. A troca só vale depois que você abrir o link.` };
 }
 
+/** Turns the daily e-mails off or back on (the unsubscribe link sets the same flag). */
+export async function definirEmails(form: FormData) {
+  const user = await requireUser();
+  await query(`update users set sem_email = $2 where id = $1`, [user.id, form.get("ligar") !== "1"]);
+  redirect("/conta#emails");
+}
+
 export async function sairDeTodos() {
   const user = await requireUser();
   await query(`update users set sessoes_desde = now() where id = $1`, [user.id]);

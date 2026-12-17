@@ -22,6 +22,21 @@ const nextConfig: NextConfig = {
   // Set at build time to serve under a sub-path, e.g. BASE_PATH=/radar.
   basePath: process.env.BASE_PATH || undefined,
   serverExternalPackages: ["pg"],
+  // Baseline security headers (HSTS is set by nginx, which terminates TLS).
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=()" },
+        ],
+      },
+    ];
+  },
 };
 
 export default nextConfig;

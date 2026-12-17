@@ -60,3 +60,7 @@ out/
 .idea/
 .env.*
 !.env.example
+
+# internal company docs (repo is public)
+/docs/empresa/
+.claude/worktrees/
