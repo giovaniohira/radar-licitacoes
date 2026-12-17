@@ -1,0 +1,27 @@
+/* /mercado: two headline figures, then one ranking at a time behind tabs. Global tokens only. */
+.filtros { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+.ramos { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
+
+.placar { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; }
+.placar > div { display: flex; flex-direction: column; gap: 6px; padding: 24px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-card); }
+.placar .rot { font-size: 13px; color: var(--muted); }
+.placar .num { font-family: var(--serif); font-size: 48px; font-weight: 400; letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: lining-nums tabular-nums; }
+.placar .acoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 12px; }
+.contexto { font-size: 13px; color: var(--muted); }
+
+.abas { display: flex; overflow-x: auto; border-bottom: 1px solid var(--border); }
+.abas a { display: inline-flex; align-items: center; gap: 8px; height: 48px; padding: 0 14px; color: var(--muted); white-space: nowrap; }
+.abas a:hover { color: var(--text); text-decoration: none; }
+.abas a[aria-current="page"] { color: var(--text); font-weight: 500; box-shadow: inset 0 -2px 0 var(--ink); }
+.abas small { font-size: 13px; font-weight: 400; color: var(--muted); }
+
+.tabela { width: 100%; min-width: 560px; border-collapse: collapse; }
+.tabela th { padding: 12px 20px; font-size: 13px; font-weight: 400; color: var(--muted); text-align: left; }
+.tabela td { padding: 12px 20px; border-top: 1px solid var(--line); }
+.tabela .dir { text-align: right; white-space: nowrap; }
+.tabela td a { color: var(--text); }
+.tabela td a:hover { color: var(--brand-text); }
+.part { display: flex; align-items: center; gap: 10px; }
+.part > div { flex: 1; height: 6px; background: var(--surface-2); border-radius: 3px; }
+.part i { display: block; height: 6px; border-radius: 3px; background: var(--ink); }
+.part span { width: 44px; font-size: 13px; color: var(--muted); text-align: right; }
