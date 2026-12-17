@@ -9,6 +9,7 @@ import { SubmitButton } from "@/components/SubmitButton";
 import { Kpi, Loading } from "@/components/ui";
 import { estaSeguindo } from "@/lib/concorrentes";
 import { pool } from "@/lib/db";
+import { FINA, fornecedorPublicavel } from "@/lib/indexacao";
 import { formatBRL, formatBRLCompact, formatCNPJ, formatInt, nome } from "@/lib/format";
 import { first } from "@/lib/params";
 import { analisar, fornecedorInfo } from "@/lib/mercado";
@@ -25,7 +26,8 @@ export async function generateMetadata({ params }: PageProps<"/fornecedor/[ni]">
   if (!info) notFound();
   const title = nome(info.nome);
   const description = `Contratos com o governo, principais órgãos clientes e o que ${title} (CNPJ ${formatCNPJ(ni)}) vende, com dados do PNCP.`;
-  return { title, description, alternates: { canonical: `/fornecedor/${ni}` }, openGraph: { title, description } };
+  const fina = !(await fornecedorPublicavel(pool(), ni));
+  return { title, description, alternates: { canonical: `/fornecedor/${ni}` }, openGraph: { title, description }, ...(fina && FINA) };
 }
 
 async function Fornecedor({ params, searchParams }: PageProps<"/fornecedor/[ni]">) {
