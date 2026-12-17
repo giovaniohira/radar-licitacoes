@@ -1,5 +1,6 @@
 import { cacheLife } from "next/cache";
-import { query } from "./db";
+import type { QueryResultRow } from "pg";
+import { pool, query } from "./db";
 import { LIMIARES } from "./indexacao";
 import { toWebsearch } from "./search";
 import { SETORES, UFS } from "./setores";
@@ -113,8 +114,30 @@ export type Panorama = {
   municipios: { nome: string; n: number }[];
   ufs: { nome: string; n: number; valor: number }[];
   lista: ItemLista[];
-  contratos: { dias: number; n: number; valor: number; mediana: number | null; orgaos: Nome[]; fornecedores: Nome[] };
+  /** Null when the contracts query hit its time limit: the page renders without that block. */
+  contratos: { dias: number; n: number; valor: number; mediana: number | null; orgaos: Nome[]; fornecedores: Nome[] } | null;
 };
+
+/** Contracts is the big table (7 GB in production): its query on a landing page gets this long, then the page goes without it. */
+export const LIMITE_CONTRATOS_MS = 2000;
+
+/** One read under a statement timeout; null when Postgres cancels it (57014), any other error is thrown. */
+async function comLimite<T extends QueryResultRow>(sql: string, params: unknown[], ms: number): Promise<T[] | null> {
+  const c = await pool().connect();
+  try {
+    await c.query("begin");
+    await c.query(`set local statement_timeout = ${Math.trunc(ms)}`);
+    const r = await c.query<T>(sql, params);
+    await c.query("commit");
+    return r.rows;
+  } catch (e) {
+    await c.query("rollback").catch(() => {});
+    if ((e as { code?: string }).code === "57014") return null;
+    throw e;
+  } finally {
+    c.release();
+  }
+}
 
 const json = (sql: string) => `(select coalesce(json_agg(x), '[]') from (${sql}) x)`;
 
@@ -125,7 +148,6 @@ const json = (sql: string) => `(select coalesce(json_agg(x), '[]') from (${sql})
  */
 export async function panorama(uf: string | null, setorId: string | null): Promise<Panorama> {
   "use cache";
-  cacheLife("hours");
   const setor = setorId ? SETORES_PUBLICOS.find((s) => s.id === setorId) : null;
   const dias = diasContratos(!!setor);
 
@@ -155,7 +177,7 @@ export async function panorama(uf: string | null, setorId: string | null): Promi
   const wc = ["data_assinatura between current_date - $1::int and current_date"];
   if (uf) wc.push(`uf = $${pc.push(uf)}`);
   if (setor) wc.push(`busca @@ ${tsq(pc.push(toWebsearch(setor.palavras)))}`);
-  const [c] = await query<{ n: number; valor: number; mediana: number | null; orgaos: Nome[]; fornecedores: Nome[] }>(
+  const c = await comLimite<{ n: number; valor: number; mediana: number | null; orgaos: Nome[]; fornecedores: Nome[] }>(
     `with c as materialized (
        select orgao_cnpj, orgao, fornecedor_ni, fornecedor, valor_global from contratos where ${wc.join(" and ")}
      )
@@ -168,7 +190,11 @@ export async function panorama(uf: string | null, setorId: string | null): Promi
             ${json(`select fornecedor_ni as id, max(fornecedor) as nome, count(*)::int as n, coalesce(sum(valor_global), 0)::float8 as valor
                     from c where length(fornecedor_ni) = 14 group by 1 order by 4 desc limit 8`)} as fornecedores`,
     pc,
+    LIMITE_CONTRATOS_MS,
   );
 
-  return { ...e, em: new Date().toISOString(), contratos: { dias, ...c } };
+  // A page without its contracts block is retried in minutes, not kept for the hour. One cacheLife call per run.
+  if (c) cacheLife("hours");
+  else cacheLife("minutes");
+  return { ...e, em: new Date().toISOString(), contratos: c ? { dias, ...c[0] } : null };
 }

@@ -8,15 +8,15 @@ export const metadata = guiaMetadata(g);
 const FAQ = [
   {
     q: "MEI tem os benefícios de ME em licitações?",
-    a: "Sim. O MEI é uma microempresa para a LC 123/2006 e tem direito ao mesmo tratamento: disputas exclusivas, cota reservada, empate ficto e prazo extra para regularizar certidões.",
+    a: "Sim. O MEI é uma microempresa para a LC 123/2006 e tem direito ao mesmo tratamento: disputas exclusivas, cota reservada, empate ficto e prazo extra para regularizar débitos fiscais.",
   },
   {
     q: "O que é o empate ficto?",
     a: "É quando a proposta de uma ME ou EPP fica até 10% acima da melhor proposta (5% no pregão). Nesse caso a lei considera empate, e a ME/EPP mais bem classificada pode cobrir o preço da primeira colocada.",
   },
   {
-    q: "Certidão vencida impede a ME de participar?",
-    a: "Não necessariamente. A ME/EPP deve apresentar a documentação mesmo com restrição fiscal ou trabalhista. Se vencer, tem 5 dias úteis, prorrogáveis por mais 5, para regularizar (art. 43 da LC 123/2006).",
+    q: "Débito ou restrição fiscal impede a ME/EPP?",
+    a: "Não de imediato. A ME/EPP apresenta a documentação fiscal e trabalhista mesmo com restrição e, se for declarada vencedora, tem 5 dias úteis, prorrogáveis por igual período, para regularizar (art. 43, § 1º, da LC 123/2006). Certidão apenas vencida, sem débito, não é restrição: basta emitir uma nova antes de enviar.",
   },
   {
     q: "Toda licitação até R$ 80 mil é exclusiva para ME e EPP?",
@@ -29,7 +29,7 @@ export default function Page() {
     <Guia
       g={g}
       faq={FAQ}
-      lead="Microempresas (ME), empresas de pequeno porte (EPP) e MEIs têm vantagens próprias em licitações, garantidas pela Lei Complementar 123/2006 e confirmadas pela Lei 14.133/2021: disputas só entre elas, cota reservada, desempate a seu favor e mais prazo para acertar certidões."
+      lead="Microempresas (ME), empresas de pequeno porte (EPP) e MEIs têm vantagens próprias em licitações, garantidas pela Lei Complementar 123/2006 e confirmadas pela Lei 14.133/2021: disputas só entre elas, cota reservada, desempate a seu favor e mais prazo para regularizar débitos fiscais."
       fontes={[
         { nome: "Lei Complementar 123/2006, arts. 3º e 42 a 49, Planalto", url: "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp123.htm" },
         { nome: "Lei 14.133/2021, art. 4º, Planalto", url: "https://www.planalto.gov.br/ccivil_03/_ato2019-2022/2021/lei/l14133.htm" },
@@ -72,7 +72,7 @@ export default function Page() {
           </tr>
           <tr>
             <td>Regularização fiscal tardia</td>
-            <td>Restrição fiscal ou trabalhista pode ser regularizada em 5 dias úteis, prorrogáveis por mais 5, depois de vencer (arts. 42 e 43).</td>
+            <td>Restrição fiscal ou trabalhista pode ser regularizada em 5 dias úteis, prorrogáveis por mais 5, depois de declarada vencedora (arts. 42 e 43).</td>
           </tr>
           <tr>
             <td>Prioridade local</td>

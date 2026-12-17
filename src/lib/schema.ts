@@ -115,6 +115,8 @@ export function paginaDeDados(
   return {
     "@context": "https://schema.org",
     "@graph": [
+      organizacao(base),
+      site(base),
       {
         "@type": "WebPage",
         "@id": url,

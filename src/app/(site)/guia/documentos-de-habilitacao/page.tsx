@@ -89,7 +89,7 @@ export default function Page() {
       </ul>
       <p>
         A certidão positiva com efeitos de negativa (quando há débito parcelado ou suspenso) vale como prova de regularidade. Se a empresa é ME ou
-        EPP, uma restrição fiscal ou trabalhista não a elimina na hora: ela pode regularizar depois de vencer. Veja{" "}
+        EPP, uma restrição fiscal ou trabalhista não a elimina na hora: ela pode regularizar depois de declarada vencedora. Veja{" "}
         <Link href="/guia/me-epp-em-licitacoes">os benefícios de ME e EPP</Link>.
       </p>
 

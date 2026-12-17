@@ -12,7 +12,7 @@ export const GUIAS = [
     slug: "me-epp-em-licitacoes",
     titulo: "ME e EPP em licitações: os benefícios da LC 123/2006, explicados",
     curto: "ME e EPP em licitações",
-    descricao: "Disputa exclusiva até R$ 80 mil, cota de até 25%, empate ficto e prazo extra para regularizar certidões: o que a LC 123/2006 garante a micro e pequenas empresas.",
+    descricao: "Disputa exclusiva até R$ 80 mil, cota de até 25%, empate ficto e prazo extra para regularizar débitos fiscais: o que a LC 123/2006 garante a micro e pequenas empresas.",
     publicado: "2026-12-17",
     modificado: "2026-12-17",
   },

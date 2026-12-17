@@ -540,7 +540,7 @@ describe("page metadata and guides", () => {
     const faq = [{ q: "P?", a: "R." }];
     const d = paginaDeDados("https://e.com", { path: "/licitacoes/sc", nome: "N", descricao: "D", modificado: "2026-12-17T00:00:00Z", trilha: [{ nome: "Licitações", path: "/licitacoes" }], faq });
     const tipos = (d["@graph"] as { "@type": string }[]).map((x) => x["@type"]);
-    expect(tipos).toEqual(["WebPage", "BreadcrumbList", "FAQPage"]);
+    expect(tipos).toEqual(["Organization", "WebSite", "WebPage", "BreadcrumbList", "FAQPage"]);
     const g = GUIAS[0];
     const a = artigo("https://e.com", { path: `/guia/${g.slug}`, titulo: g.titulo, descricao: g.descricao, publicado: g.publicado, modificado: g.modificado, trilha: [] });
     expect(JSON.parse(serializar(a))["@graph"][1]).toMatchObject({ "@type": "Article", datePublished: g.publicado, dateModified: g.modificado });

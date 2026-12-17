@@ -16,6 +16,7 @@ import {
   abertasEm,
   caminho,
   contagens,
+  diasContratos,
   lugarDoSlug,
   panorama,
   panoramaIndexavel,
@@ -34,15 +35,15 @@ import s from "./panorama.module.css";
  * moves to the lowercase URL, and "/licitacoes/brasil" to the hub, so each page has a single address.
  */
 export function resolver(ufSlug: string | null, setorSlug: string | null = null): { lugar: Lugar; setor: Setor | null } {
+  const setor = setorSlug === null ? null : setorDoSlug(setorSlug);
+  if (setorSlug !== null && !setor) notFound();
   let lugar = BRASIL;
   if (ufSlug !== null) {
     const achado = lugarDoSlug(ufSlug) ?? lugarDoSlug(ufSlug.toLowerCase());
     if (!achado) notFound();
-    if (achado.slug !== ufSlug || (achado === BRASIL && !setorSlug)) permanentRedirect(caminho(achado, setorSlug ? setorDoSlug(setorSlug) : null));
+    if (achado.slug !== ufSlug || (achado === BRASIL && !setorSlug)) permanentRedirect(caminho(achado, setor));
     lugar = achado;
   }
-  const setor = setorSlug === null ? null : setorDoSlug(setorSlug);
-  if (setorSlug !== null && !setor) notFound();
   return { lugar, setor };
 }
 
@@ -81,17 +82,17 @@ function perguntas(d: Dados, lugar: Lugar, setor: Setor | null, dia: string) {
       }`,
     },
   ];
-  if (c.orgaos.length >= 3)
+  if (c && c.orgaos.length >= 3)
     itens.push({
       q: setor ? `Quais órgãos mais compram ${setor.titulo} ${lugar.em}?` : `Quais órgãos mais contratam ${lugar.em}?`,
       a: `Nos últimos ${c.dias} dias, os órgãos com maior valor em contratos${setor ? ` de ${setor.titulo}` : ""} assinados ${lugar.em} foram ${lista3(c.orgaos)}, segundo os contratos publicados no PNCP.`,
     });
-  if (c.fornecedores.length >= 3)
+  if (c && c.fornecedores.length >= 3)
     itens.push({
       q: `Quais empresas mais vendem ${setor ? setor.titulo : ""} para o governo ${lugar.em}?`.replace(/\s+/g, " "),
       a: `Nos últimos ${c.dias} dias, as empresas com maior valor em contratos${setor ? ` de ${setor.titulo}` : ""} ${lugar.em} foram ${lista3(c.fornecedores)}.`,
     });
-  if (c.mediana)
+  if (c?.mediana)
     itens.push({
       q: `Qual o valor típico de um contrato${setor ? ` de ${setor.titulo}` : " público"} ${lugar.em}?`,
       a: `O contrato mediano dos últimos ${c.dias} dias foi de ${formatBRL(c.mediana)}: metade dos ${formatInt(c.n)} contratos ficou abaixo desse valor.`,
@@ -205,10 +206,12 @@ async function Conteudo({ lugar, setor }: { lugar: Lugar; setor: Setor | null })
               <b>{formatInt(d.abertas.orgaos)}</b>
               <span>órgãos comprando</span>
             </div>
-            <div>
-              <b>{formatInt(d.contratos.n)}</b>
-              <span>contratos em {d.contratos.dias} dias</span>
-            </div>
+            {d.contratos && (
+              <div>
+                <b>{formatInt(d.contratos.n)}</b>
+                <span>contratos em {d.contratos.dias} dias</span>
+              </div>
+            )}
           </div>
           <div className={s.acoes}>
             <Link className="btn btn-light btn-lg" href="/criar-conta">
@@ -259,7 +262,7 @@ async function Conteudo({ lugar, setor }: { lugar: Lugar; setor: Setor | null })
           </section>
         </div>
 
-        {d.contratos.n > 0 && (
+        {d.contratos && d.contratos.n > 0 && (
           <div className={s.duo}>
             <section className={s.bloco} aria-labelledby="gastam-h">
               <h2 id="gastam-h">Quem mais contratou nos últimos {d.contratos.dias} dias</h2>
@@ -351,7 +354,7 @@ async function Conteudo({ lugar, setor }: { lugar: Lugar; setor: Setor | null })
           <h2 id="metodo-h">De onde vêm estes números</h2>
           <p className={s.nota}>
             Contamos os editais publicados no PNCP (Portal Nacional de Contratações Públicas) cujo prazo de proposta ainda não terminou, e os contratos
-            assinados nos últimos {d.contratos.dias} dias. Órgãos que publicam só no diário oficial ou no site próprio não aparecem.
+            assinados nos últimos {diasContratos(!!setor)} dias. Órgãos que publicam só no diário oficial ou no site próprio não aparecem.
             {setor && ` O setor é identificado pelas palavras do objeto (${setor.palavras}), então a contagem é aproximada.`} Valores estimados de
             orçamento sigiloso não entram na soma. Os números são recalculados a cada hora. Antes de participar, confira sempre o edital original. Veja
             também o <Link href="/guia">guia de licitações</Link>.
