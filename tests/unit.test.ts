@@ -26,7 +26,7 @@ import { dias, hojeBR } from "@/lib/ingest";
 import { parseFiltros, parseValor, withParams } from "@/lib/params";
 import { whereContratos } from "@/lib/mercado";
 import { fold, renderIcs, vencendo, type PipelineItem } from "@/lib/pipeline";
-import { minimoDePalavras, prefiltroGin, termosDoObjeto } from "@/lib/quemganhou";
+import { chaveNaFrente, prefiltroGin, quantil, resumir, termosDoObjeto, tipoDoObjeto, type ContratoParecido } from "@/lib/quemganhou";
 import { aplicativo, faq, landing, organizacao, serializar, trilha } from "@/lib/schema";
 import { fornecedorIndexavel, orgaoIndexavel } from "@/lib/indexacao";
 import { llmsTxt } from "@/lib/llms";
@@ -519,13 +519,86 @@ describe("quem ganhou: palavras do objeto", () => {
     expect(termosDoObjeto("")).toEqual([]);
   });
 
-  it("asks for more shared words as the object grows, and gives the index a selective pair query", () => {
-    expect([1, 2, 3, 4, 5, 6].map(minimoDePalavras)).toEqual([1, 2, 2, 2, 2, 2]);
+  it("skips the boilerplate opening, counting words and the like", () => {
+    expect(termosDoObjeto("[Portal de Compras Públicas] - O objeto da presente licitação é a Aquisição de 04 (quatro) veículos automotores novos, zero quilômetro")).toEqual([
+      "veiculos",
+      "automotores",
+      "quilometro",
+    ]);
+  });
+
+  it("matches the first word with another head word, the rarer of the first two leading", () => {
     expect(prefiltroGin(["colchao"])).toBe("colchao");
-    expect(prefiltroGin(["a1b", "c2d"])).toBe("(a1b & c2d)");
-    // Every pair has one of the two leading words, so a contract that matches only trailing words is never required.
-    expect(prefiltroGin(["aaaa", "bbbb", "cccc", "dddd"])).toBe("(aaaa & bbbb) | (aaaa & cccc) | (aaaa & dddd) | (bbbb & cccc) | (bbbb & dddd)");
+    expect(prefiltroGin(["aaaa", "bbbb"])).toBe("(aaaa & bbbb)");
+    expect(prefiltroGin(["aaaa", "bbbb", "cccc", "dddd"])).toBe("(aaaa & bbbb) | (aaaa & cccc)");
     expect(prefiltroGin([])).toBe("");
+    // "veículo" is in 5% of contracts, "motocicleta" in fewer than the planner lists (null).
+    expect(chaveNaFrente(["veiculo", "motocicleta", "saude"], [0.05, null])).toEqual(["motocicleta", "veiculo", "saude"]);
+    expect(chaveNaFrente(["generos", "alimenticios"], [0.04, 0.05])).toEqual(["generos", "alimenticios"]);
+    expect(chaveNaFrente(["unica"], [0.01])).toEqual(["unica"]);
+  });
+
+  it("tells goods from services by the first telling word", () => {
+    expect(tipoDoObjeto("Aquisição de fraldas geriátricas para usuários do serviço de saúde")).toBe("compra");
+    expect(tipoDoObjeto("Contratação de empresa para prestação de serviços de transporte escolar")).toBe("servico");
+    expect(tipoDoObjeto("Locação de banheiros químicos")).toBe("servico");
+    expect(tipoDoObjeto("Gêneros alimentícios perecíveis")).toBeNull();
+  });
+});
+
+describe("quem ganhou: resumo", () => {
+  const c = (id: string, o: Partial<ContratoParecido> = {}): ContratoParecido => ({
+    id,
+    objeto: "x",
+    orgao: "O",
+    municipio: null,
+    fornecedor: "F1",
+    fornecedor_ni: "1",
+    valor_global: 100,
+    data_assinatura: "2026-10-01",
+    compra_id: null,
+    tipo_contrato: "Contrato (termo inicial)",
+    estimado_compra: null,
+    tem_edital: false,
+    contratos_da_compra: null,
+    ...o,
+  });
+
+  it("interpolates quantiles", () => {
+    expect(quantil([4, 1, 3, 2], 0.5)).toBe(2.5);
+    expect(quantil([10], 0.25)).toBe(10);
+    expect(quantil([0, 10, 20, 30, 40], 0.25)).toBe(10);
+  });
+
+  it("sums a purchase's lots, ignores empenhos for price, and counts each purchase once per supplier", () => {
+    const r = resumir([
+      // One purchase in two lots, two suppliers, with an edital estimate of 250: total 200, 20% below.
+      c("a1", { compra_id: "P1", valor_global: 120, estimado_compra: 250, contratos_da_compra: 2 }),
+      c("a2", { compra_id: "P1", valor_global: 80, fornecedor: "F2", fornecedor_ni: "2", estimado_compra: 250, contratos_da_compra: 2 }),
+      c("b", { compra_id: "P2", valor_global: 400, estimado_compra: 500, data_assinatura: "2026-09-01", contratos_da_compra: 1 }),
+      c("c", { compra_id: "P3", valor_global: 900, estimado_compra: 1000, contratos_da_compra: 1 }),
+      // One lot of three matched: a price, but not a discount (50 of 500 is not "90% below").
+      c("f", { compra_id: "P5", valor_global: 450, estimado_compra: 500, contratos_da_compra: 3 }),
+      // An empenho is a slice: counted as a purchase won, not as a price.
+      c("d", { compra_id: "P4", valor_global: 5, tipo_contrato: "Empenho", data_assinatura: "2026-11-01" }),
+      // An estimate 100x the contract is a partial or wrong link, left out of the discount.
+      c("e", { valor_global: 10, estimado_compra: 1000, contratos_da_compra: 1 }),
+    ]);
+    expect(r).toMatchObject({ contratos: 7, compras: 6, desde: "2026-09-01", ultima: "2026-11-01" });
+    expect(r.preco).toEqual({ n: 5, p25: 200, mediana: 400, p75: 450 });
+    expect(r.desconto?.n).toBe(3);
+    expect(r.desconto?.mediana).toBeCloseTo(-0.2);
+    expect(r.vencedores[0]).toMatchObject({ ni: "1", compras: 6 });
+    expect(r.vencedores[1]).toMatchObject({ ni: "2", compras: 1, valor: 80 });
+    expect(r.lider).toBe(1);
+  });
+
+  it("gives no price or discount below three purchases", () => {
+    const r = resumir([c("a"), c("b", { fornecedor_ni: "2", fornecedor: "F2" })]);
+    expect(r.preco).toBeNull();
+    expect(r.desconto).toBeNull();
+    expect(r.lider).toBe(0.5);
+    expect(resumir([])).toMatchObject({ compras: 0, vencedores: [], lider: 0, preco: null });
   });
 });
 

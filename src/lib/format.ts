@@ -135,13 +135,19 @@ const PREFIXOS = [
 ];
 const CAUDA = /,?\s+(?:que\s+ser[aã]o|destinad[oa]s?|conforme|para\s+atender|visando|a\s+fim\s+de|de\s+acordo\s+com|em\s+atendimento|atrav[eé]s\s+d[ae])\b.*$/i;
 
-/** Short list title for an object: drops the boilerplate opening and the "destinados a..." tail. Pass it through `frase()` first. */
-export function tituloCurto(objeto: string, max = 80): string {
+/** The object without its boilerplate opening ("[Portal] - O objeto da presente licitação é a aquisição de ..."). */
+export function semAbertura(objeto: string): string {
   let s = objeto.replace(/\s+/g, " ").trim();
   for (let antes = ""; antes !== s; ) {
     antes = s;
     for (const re of PREFIXOS) s = s.replace(re, "");
   }
+  return s;
+}
+
+/** Short list title for an object: drops the boilerplate opening and the "destinados a..." tail. Pass it through `frase()` first. */
+export function tituloCurto(objeto: string, max = 80): string {
+  let s = semAbertura(objeto);
   s = s.replace(CAUDA, "").replace(/[\s,.;:-]+$/, "");
   if (s.length < 3) return objeto;
   if (s.length > max) s = s.slice(0, s.lastIndexOf(" ", max)) + "…";
