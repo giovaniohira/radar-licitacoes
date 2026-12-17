@@ -2,7 +2,9 @@
 
 import { useActionState, type ReactNode } from "react";
 import { Icon } from "@/components/icons";
+import { SubmitButton } from "@/components/SubmitButton";
 import { ROTULO_SEVERIDADE, ROTULO_VEREDITO, pegadinhasOrdenadas, type Resumo } from "@/lib/summary-tipos";
+import { adicionarAoPipeline } from "../../../actions/pipeline";
 import { resumir, type ResumoState } from "../../../actions/resumo";
 import s from "./ResumoIA.module.css";
 
@@ -18,6 +20,32 @@ function Cabecalho({ sub }: { sub: string }) {
   );
 }
 
+/**
+ * "Vale disputar?": the decision for an edital not yet in Minhas disputas, at the end of what it is decided on.
+ * Primary once there is a summary to decide on; before that the primary button is "Resumir edital com IA".
+ */
+function Decisao({ editalId, primaria }: { editalId: string; primaria: boolean }) {
+  return (
+    <div className="guide">
+      <div className="body">
+        <div className="k">Sua decisão</div>
+        <div className="t">Vale disputar este edital?</div>
+      </div>
+      {/* Straight to "Em análise": "Triagem" would ask the same question again. */}
+      <form action={adicionarAoPipeline}>
+        <input type="hidden" name="edital" value={editalId} />
+        <input type="hidden" name="etapa" value="analise" />
+        <SubmitButton className={`btn${primaria ? " btn-primary" : ""}`}>Vou disputar</SubmitButton>
+      </form>
+      <form action={adicionarAoPipeline}>
+        <input type="hidden" name="edital" value={editalId} />
+        <input type="hidden" name="etapa" value="descartada" />
+        <SubmitButton className="btn">Não é pra mim</SubmitButton>
+      </form>
+    </div>
+  );
+}
+
 const naoConsta = (v: string) => !v.trim() || /^n[aã]o (consta|informado)\b/i.test(v.trim());
 
 const GRUPOS_HABILITACAO: [keyof Resumo["habilitacao"], string][] = [
@@ -27,7 +55,7 @@ const GRUPOS_HABILITACAO: [keyof Resumo["habilitacao"], string][] = [
   ["economica", "Econômico-financeira"],
 ];
 
-function ResumoView({ r, documento, detalhes }: { r: Resumo; documento?: string; detalhes: ReactNode }) {
+function ResumoView({ r, documento, detalhes, decisao }: { r: Resumo; documento?: string; detalhes: ReactNode; decisao: ReactNode }) {
   const pegadinhas = pegadinhasOrdenadas(r);
   const numeros: [string, string][] = [
     ["Valor estimado", r.valor_estimado],
@@ -132,6 +160,7 @@ function ResumoView({ r, documento, detalhes }: { r: Resumo; documento?: string;
       )}
 
       <div className="ia-foot">
+        {decisao}
         {documento && (
           <a href={documento} target="_blank" rel="noreferrer">
             Abrir o documento que a IA leu
@@ -143,9 +172,23 @@ function ResumoView({ r, documento, detalhes }: { r: Resumo; documento?: string;
   );
 }
 
-export function ResumoIA({ editalId, inicial, logado, detalhes }: { editalId: string; inicial: ResumoState; logado: boolean; detalhes: ReactNode }) {
+export function ResumoIA({
+  editalId,
+  inicial,
+  logado,
+  decidir,
+  detalhes,
+}: {
+  editalId: string;
+  inicial: ResumoState;
+  logado: boolean;
+  /** Logged in and the edital is not in Minhas disputas yet: show "Vale disputar?". */
+  decidir: boolean;
+  detalhes: ReactNode;
+}) {
   const [state, action, pending] = useActionState(resumir, inicial);
-  if (state?.resumo) return <ResumoView r={state.resumo} documento={state.documento} detalhes={detalhes} />;
+  if (state?.resumo)
+    return <ResumoView r={state.resumo} documento={state.documento} detalhes={detalhes} decisao={decidir && <Decisao editalId={editalId} primaria />} />;
   return (
     <section className="card" style={{ overflow: "hidden" }}>
       <Cabecalho sub="A IA lê o edital e diz se vale olhar, as pegadinhas com o item de onde saíram, os números que importam e a lista de documentos." />
@@ -163,6 +206,7 @@ export function ResumoIA({ editalId, inicial, logado, detalhes }: { editalId: st
           </a>
         )}
         {state?.error && <div className="notice">{state.error}</div>}
+        {decidir && <Decisao editalId={editalId} primaria={false} />}
         {detalhes}
       </div>
     </section>

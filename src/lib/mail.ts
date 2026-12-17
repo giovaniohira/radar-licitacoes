@@ -5,6 +5,7 @@ export interface Mail {
   subject: string;
   html: string;
   text: string;
+  headers?: Record<string, string>;
 }
 
 let transport: Transporter | null | undefined;

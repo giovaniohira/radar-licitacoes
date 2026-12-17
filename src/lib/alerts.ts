@@ -1,5 +1,6 @@
 import type { Pool, PoolClient } from "pg";
 import { avisosPendentes, certidoesParaAvisar, hojeBR as hojeDasCertidoes, linkDaCertidao, marcarAvisadas, textoDoAviso, type Certidao } from "./certidoes";
+import { unsubToken } from "./auth";
 import { escapeHtml, sendMail, type Mail } from "./mail";
 import { EMPRESA } from "./empresa";
 import { formatBRL, formatData, frase, local, nome, prazo } from "./format";
@@ -313,16 +314,36 @@ ${avisos.map(linhaDeAviso).join("")}
   return { subject, html, text };
 }
 
+/** RFC 8058 one-click unsubscribe headers; Gmail and Yahoo require them on bulk mail. */
+export function headersDeDescadastro(appUrl: string, userId: number): Record<string, string> {
+  return {
+    "List-Unsubscribe": `<${appUrl}/api/descadastrar?u=${userId}&t=${unsubToken(userId)}>`,
+    "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+  };
+}
+
+/** Users who used the unsubscribe link, by e-mail, plus everyone's id for the unsubscribe headers. */
+async function destinatarios(db: Pool): Promise<{ ids: Map<string, number>; pausados: Set<string> }> {
+  const { rows } = await db.query<{ id: number; email: string; sem_email: boolean }>(`select id, email, sem_email from users`);
+  return { ids: new Map(rows.map((r) => [r.email, r.id])), pausados: new Set(rows.filter((r) => r.sem_email).map((r) => r.email)) };
+}
+
 /**
  * Sends one digest per user covering all their active alerts, with the certificate warnings of the day on top; a user
  * with a warning and no new edital gets the short e-mail. Returns how many e-mails went out.
  */
 export async function sendDigests(db: Pool, appUrl: string, log: (m: string) => void = () => {}): Promise<number> {
   const hoje = hojeDasCertidoes();
-  const pendentes = new Map((await avisosPendentes(db, hoje)).map((a) => [a.email, a.certidoes]));
+  const { ids, pausados } = await destinatarios(db);
+  const pendentes = new Map((await avisosPendentes(db, hoje)).filter((a) => !pausados.has(a.email)).map((a) => [a.email, a.certidoes]));
+  const enviar = (to: string, m: Omit<Mail, "to">) => {
+    const id = ids.get(to);
+    return sendMail({ to, ...m, headers: id ? headersDeDescadastro(appUrl, id) : undefined });
+  };
   let enviados = 0;
   const comDigest = new Set<string>();
   for (const { email, userId, grupos, alerts } of await montarDigests(db)) {
+    if (pausados.has(email)) continue;
     comDigest.add(email);
     const certidoes = pendentes.get(email) ?? [];
     pendentes.delete(email);
@@ -330,7 +351,7 @@ export async function sendDigests(db: Pool, appUrl: string, log: (m: string) => 
     const resumos = await resumosDoCache(db, ids);
     const recompras = await recomprasDoDigest(db, userId, alerts, hoje, log);
     const concorrentes = await concorrentesDoDigest(db, userId, log);
-    await sendMail({ to: email, ...renderDigest(appUrl, grupos, new Date(), resumos, avisosDasCertidoes(certidoes, hoje), recompras, concorrentes) });
+    await enviar(email, renderDigest(appUrl, grupos, new Date(), resumos, avisosDasCertidoes(certidoes, hoje), recompras, concorrentes));
     // Recorded only after the send succeeds, so a failed SMTP call retries the same editais next run.
     for (const g of grupos) {
       await db.query(
@@ -347,19 +368,19 @@ export async function sendDigests(db: Pool, appUrl: string, log: (m: string) => 
   // Users with no new edital today but with new contracts of a followed company: the digest goes out with only that
   // section (and the certificate warnings, if any).
   for (const { id: userId, email } of await Conc.usuariosQueSeguem(db)) {
-    if (comDigest.has(email)) continue;
+    if (comDigest.has(email) || pausados.has(email)) continue;
     const concorrentes = await concorrentesDoDigest(db, userId, log);
     if (!concorrentes) continue;
     const certidoes = pendentes.get(email) ?? [];
     pendentes.delete(email);
-    await sendMail({ to: email, ...renderDigest(appUrl, [], new Date(), new Map(), avisosDasCertidoes(certidoes, hoje), null, concorrentes) });
+    await enviar(email, renderDigest(appUrl, [], new Date(), new Map(), avisosDasCertidoes(certidoes, hoje), null, concorrentes));
     await marcarAvisadas(db, certidoes.map((c) => c.id), hoje);
     await Conc.marcarVistos(db, userId);
     enviados++;
     log(`${email}: contratos de concorrentes`);
   }
   for (const [email, certidoes] of pendentes) {
-    await sendMail({ to: email, ...renderAvisoCertidoes(appUrl, avisosDasCertidoes(certidoes, hoje)) });
+    await enviar(email, renderAvisoCertidoes(appUrl, avisosDasCertidoes(certidoes, hoje)));
     await marcarAvisadas(db, certidoes.map((c) => c.id), hoje);
     enviados++;
     log(`${email}: aviso de ${certidoes.length} certidão(ões)`);

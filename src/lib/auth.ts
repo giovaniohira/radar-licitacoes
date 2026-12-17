@@ -47,6 +47,17 @@ export function icsToken(userId: number, key?: string): string {
   return hmac(`ics.${userId}`, key).slice(0, 32);
 }
 
+/** Per-user secret for the one-click unsubscribe link in e-mails (List-Unsubscribe). */
+export function unsubToken(userId: number, key?: string): string {
+  return hmac(`unsub.${userId}`, key).slice(0, 32);
+}
+
+export function verifyUnsubToken(userId: number, token: string, key?: string): boolean {
+  const expected = Buffer.from(unsubToken(userId, key));
+  const got = Buffer.from(token);
+  return expected.length === got.length && timingSafeEqual(expected, got);
+}
+
 export function verifyIcsToken(userId: number, token: string, key?: string): boolean {
   const expected = Buffer.from(icsToken(userId, key));
   const got = Buffer.from(token);

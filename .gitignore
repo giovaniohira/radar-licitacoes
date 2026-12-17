@@ -61,3 +61,7 @@ out/
 .env.*
 !.env.example
 .resumo-cache/
+
+# internal company docs (repo is public)
+/docs/empresa/
+.claude/worktrees/
