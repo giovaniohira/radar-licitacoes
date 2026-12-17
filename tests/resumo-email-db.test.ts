@@ -5,20 +5,11 @@ import { closePool, pool } from "@/lib/db";
 import type { EditalRow } from "@/lib/pncp";
 import { reservarVaga, resumoParaEmail } from "@/lib/resumo-email";
 import type { Resumo } from "@/lib/summary";
+import { umResumo } from "./fixtures/resumo";
 
 const url = process.env.TEST_DATABASE_URL;
 
-const DADOS: Resumo = {
-  objeto: "Aquisição de notebooks para a secretaria.",
-  valor_estimado: "R$ 100.000,00",
-  prazos: [{ evento: "Limite de propostas", data: "30/11/2026 09:00" }],
-  exigencias_habilitacao: [],
-  exclusivo_me_epp: false,
-  garantia: "não exige",
-  criterio_julgamento: "menor preço",
-  local_entrega_execucao: "Curitiba/PR",
-  pontos_de_atencao: ["Amostra em 3 dias"],
-};
+const DADOS: Resumo = umResumo({ objeto: "Aquisição de notebooks para a secretaria.", exclusivo_me_epp: false });
 const GERADO = { dados: DADOS, documento: "https://pncp.test/edital.pdf", uso: { entrada: 1000, saida: 500 }, modelo: "teste" };
 
 async function novoEdital(id: string, dias: number, objeto = "Aquisição de notebooks para a secretaria") {
@@ -53,7 +44,7 @@ describe.skipIf(!url)("resumo no e-mail (banco)", () => {
     expect((await db.query(`select count(*)::int as n from resumo_uso`)).rows[0].n).toBe(0);
 
     // A cached summary costs nothing: no generation, no slot taken.
-    await db.query(`insert into resumos (edital_id, documento, dados, modelo) values ($1, 'x', $2, 'teste')`, [b.id, JSON.stringify(DADOS)]);
+    await db.query(`insert into resumos (edital_id, documento, dados, modelo, versao) values ($1, 'x', $2, 'teste', 2)`, [b.id, JSON.stringify(DADOS)]);
     expect(await resumoParaEmail(db, b, { teto: 2, gerar })).toEqual(DADOS);
     expect(gerar).toHaveBeenCalledTimes(1);
     expect((await db.query(`select total from resumo_job_uso where dia = current_date`)).rows[0].total).toBe(1);
@@ -65,6 +56,20 @@ describe.skipIf(!url)("resumo no e-mail (banco)", () => {
     expect(gerar).toHaveBeenCalledTimes(2);
     expect((await db.query(`select total from resumo_job_uso where dia = current_date`)).rows[0].total).toBe(2);
     expect(await reservarVaga(db, 0)).toBe(false); // 0 turns the feature off
+  });
+
+  it("regenerates a summary stored in an older shape instead of showing it", async () => {
+    const db = pool();
+    const e = await novoEdital("99000000000009-1-000006/2026", 6);
+    await db.query(`insert into resumos (edital_id, documento, dados, modelo) values ($1, 'x', $2, 'velho')`, [e.id, JSON.stringify({ objeto: "v1", pontos_de_atencao: ["x"] })]);
+    expect((await db.query(`select versao from resumos where edital_id = $1`, [e.id])).rows[0].versao).toBe(1); // default of old rows
+    const gerar = vi.fn().mockResolvedValue(GERADO);
+    expect(await resumoParaEmail(db, e, { teto: 50, gerar })).toEqual(DADOS);
+    expect(gerar).toHaveBeenCalledTimes(1);
+    // A v2 row that no longer parses counts as missing too.
+    await db.query(`update resumos set versao = 2, dados = '{"objeto":"quebrado"}' where edital_id = $1`, [e.id]);
+    await resumoParaEmail(db, e, { teto: 50, gerar });
+    expect(gerar).toHaveBeenCalledTimes(2);
   });
 
   it("returns null and gives the slot back when the summary cannot be made", async () => {
@@ -102,7 +107,7 @@ describe.skipIf(!url)("resumo no e-mail (banco)", () => {
 
     // The three chosen editais get a stored summary (as the job would have done); the 7h send reads them.
     const ids = (await db.query<{ id: string }>(`select id from editais where encerramento > now() + interval '3 days' order by encerramento limit 3`)).rows;
-    for (const e of ids) await db.query(`insert into resumos (edital_id, documento, dados, modelo) values ($1, 'x', $2, 'teste')`, [e.id, JSON.stringify(DADOS)]);
+    for (const e of ids) await db.query(`insert into resumos (edital_id, documento, dados, modelo, versao) values ($1, 'x', $2, 'teste', 2)`, [e.id, JSON.stringify(DADOS)]);
     const r2 = await prepararResumosDoDigest(db, { maxMs: 60_000 });
     expect(r2).toEqual({ escolhidos: 3, resumidos: 0 }); // already cached: nothing new to generate
 
