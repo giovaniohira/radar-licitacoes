@@ -83,6 +83,7 @@ async function Mercado({ searchParams }: PageProps<"/mercado">) {
   const sp = await searchParams;
   const q = first(sp.q).slice(0, 300);
   const uf = first(sp.uf);
+  const ufValida = (UFS as readonly string[]).includes(uf) ? uf : "";
   const dias = PERIODOS.find((p) => String(p) === first(sp.dias)) ?? 90;
   const aba = ABAS.find((a) => a.id === first(sp.aba))?.id ?? "compra";
   const { m, nAbertos } = await analise(q, uf, dias);
@@ -98,7 +99,7 @@ async function Mercado({ searchParams }: PageProps<"/mercado">) {
     <div className="page" style={{ gap: 24 }}>
       <header className="stack" style={{ gap: 16 }}>
         <h1 style={{ fontSize: 34, lineHeight: 1.15 }}>
-          {ramo ? `Mercado de ${ramo}` : "Mercado"} {uf ? `em ${uf}` : "no Brasil"}
+          {ramo ? `Mercado de ${ramo}` : "Mercado"} {ufValida ? `em ${ufValida}` : "no Brasil"}
         </h1>
         <Form id="mercado" action="/mercado" className={s.filtros}>
           <input type="hidden" name="dias" value={dias} />
@@ -146,10 +147,14 @@ async function Mercado({ searchParams }: PageProps<"/mercado">) {
           <section className={s.placar} aria-label="Resumo">
             <div>
               <p className={s.rot}>Contrato mediano</p>
-              <p className={s.num}>{formatBRL(mediana)}</p>
-              <p className={s.rot}>
-                Metade fica abaixo{mediana != null && mediana <= 80000 ? ", faixa em que muitos editais são exclusivos para ME/EPP" : ""}
-              </p>
+              {mediana ? (
+                <>
+                  <p className={s.num}>{formatBRL(mediana)}</p>
+                  <p className={s.rot}>Metade fica abaixo{mediana <= 80000 ? ", faixa em que muitos editais são exclusivos para ME/EPP" : ""}</p>
+                </>
+              ) : (
+                <p className={s.num}>Sem valor divulgado</p>
+              )}
             </div>
             <div>
               <p className={s.rot}>Editais abertos agora</p>
@@ -186,7 +191,8 @@ async function Mercado({ searchParams }: PageProps<"/mercado">) {
           <section className="card" style={{ overflow: "hidden" }}>
             {aba === "compra" && <Tabela rows={m.orgaos} total={m.totais.valor} quem="Órgão" href={(id) => `/orgao/${id}`} />}
             {aba === "vence" && <Tabela rows={m.fornecedores} total={m.totais.valor} quem="Fornecedor" href={(id) => `/fornecedor/${id}`} />}
-            {aba === "faixas" && (
+            {aba === "faixas" && !nFaixas && <Empty title="Sem valor divulgado">Os contratos do período não informam valor.</Empty>}
+            {aba === "faixas" && nFaixas > 0 && (
               <div style={{ overflowX: "auto" }}>
                 <table className={s.tabela}>
                   <thead>
@@ -217,7 +223,7 @@ async function Mercado({ searchParams }: PageProps<"/mercado">) {
             )}
             {aba === "semana" && (
               <div className="card-pad stack" style={{ gap: 14 }}>
-                <h2 className="sr-only">Valor contratado por semana</h2>
+                <h2 style={{ fontSize: 18, fontWeight: 500 }}>Valor contratado por semana</h2>
                 <Bars points={m.serie} />
               </div>
             )}
