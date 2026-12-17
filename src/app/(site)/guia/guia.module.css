@@ -13,7 +13,7 @@
 .texto h3 { margin-top: 12px; font-size: 16px; color: var(--text); }
 .texto ul, .texto ol { margin: 0; padding-left: 22px; display: grid; gap: 8px; }
 .texto strong { color: var(--text); font-weight: 600; }
-.resposta { padding: 16px 18px; background: var(--brand-soft); border-radius: var(--r-card); box-shadow: inset 3px 0 0 var(--brand); color: var(--text); }
+.resposta { padding: 16px 18px; background: var(--brand-soft); border-radius: var(--r-card) color: var(--text); }
 .tabela { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 1.5; }
 .tabela th, .tabela td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--border); }
 .tabela th { font-weight: 600; color: var(--text); background: var(--surface-2); }

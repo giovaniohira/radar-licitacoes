@@ -87,7 +87,6 @@ async function Mercado({ searchParams }: PageProps<"/mercado">) {
       ) : (
         <>
           <div className="guide">
-            <Icon name="sparkle" size={20} />
             <p className="body" style={{ fontSize: 14, color: "var(--navy)", lineHeight: 1.5 }}>
               <strong>Em resumo:</strong> metade dos contratos{q ? ` de ${q.split(",")[0].trim()}` : ""} ficou abaixo de {formatBRLCompact(mediana)}
               {mediana != null && mediana <= 80000 ? ", faixa em que muitos editais são exclusivos para ME/EPP" : ""}.{" "}
