@@ -1,5 +1,6 @@
 import { Suspense, cache } from "react";
 import type { Metadata } from "next";
+import { metadados } from "@/lib/seo";
 import Link from "next/link";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
@@ -24,10 +25,10 @@ export async function generateMetadata({ params }: PageProps<"/fornecedor/[ni]">
   const info = ni.length === 14 ? await getFornecedor(ni) : null;
   // A real 404 for crawlers that get the metadata before the body (see htmlLimitedBots); the page body keeps its own notFound().
   if (!info) notFound();
-  const title = nome(info.nome);
-  const description = `Contratos com o governo, principais órgãos clientes e o que ${title} (CNPJ ${formatCNPJ(ni)}) vende, com dados do PNCP.`;
+  const title = `${nome(info.nome)}: contratos com o governo`;
+  const description = `Contratos com o governo, principais órgãos clientes e o que ${nome(info.nome)} (CNPJ ${formatCNPJ(ni)}) vende, com dados do PNCP.`;
   const fina = !(await fornecedorPublicavel(pool(), ni));
-  return { title, description, alternates: { canonical: `/fornecedor/${ni}` }, openGraph: { title, description }, ...(fina && FINA) };
+  return { ...metadados(title, description, `/fornecedor/${ni}`), ...(fina && FINA) };
 }
 
 async function Fornecedor({ params, searchParams }: PageProps<"/fornecedor/[ni]">) {

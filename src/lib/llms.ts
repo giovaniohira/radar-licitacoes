@@ -1,6 +1,8 @@
 import { cacheLife } from "next/cache";
 import { query } from "./db";
-import { DIAS_TESTE, EMPRESA, PRECO_MENSAL, quemSomos } from "./empresa";
+import { DIAS_TESTE, EMPRESA, PRECO_ANUAL, PRECO_MENSAL, quemSomos } from "./empresa";
+import { GUIAS } from "./guias";
+import { BRASIL, SETORES_PUBLICOS, caminho, lugarDaUf } from "./licitacoes";
 import { formatInt } from "./format";
 
 type Numeros = { abertas: number; contratos: number; de: string | null; ate: string | null; em: string };
@@ -42,6 +44,18 @@ ${EMPRESA.produto} é um serviço da ${quemSomos()}. Não é órgão público e 
 - Página de órgão: \`${base}/orgao/{cnpj}\`, com editais abertos, contratos dos últimos 12 meses e fornecedores que mais vendem ao órgão.
 - Página de fornecedor (só pessoa jurídica): \`${base}/fornecedor/{cnpj}\`, com contratos, principais órgãos clientes e categorias. Só ficam no índice as páginas com dados suficientes.
 
+## Licitações abertas por estado e setor
+
+Páginas com números recalculados a cada hora: quantos editais estão abertos, valor estimado somado, prazo mais próximo, órgãos com mais editais, quem mais contratou e quais empresas mais venderam no período, com a data da leitura.
+
+- [Licitações abertas no Brasil](${base}/licitacoes)
+- Por estado: \`${base}/licitacoes/{uf}\`, com a sigla em minúsculas, por exemplo [Licitações abertas em São Paulo](${base}${caminho(lugarDaUf("SP"))}).
+- Por setor, no Brasil ou num estado: \`${base}/licitacoes/{uf ou brasil}/{setor}\`, por exemplo [Licitações de alimentação e merenda escolar em Santa Catarina](${base}${caminho(lugarDaUf("SC"), SETORES_PUBLICOS.find((x) => x.id === "alimentos"))}). Setores: ${SETORES_PUBLICOS.map((x) => `[${x.titulo}](${base}${caminho(BRASIL, x)})`).join(", ")}. O setor é identificado por palavras do objeto, então a contagem é aproximada.
+
+## Guias
+
+${GUIAS.map((g) => `- [${g.titulo}](${base}/guia/${g.slug}): ${g.descricao}`).join("\n")}
+
 ## Dados e limites
 
 - Fonte única: o PNCP (Portal Nacional de Contratações Públicas), onde a Lei 14.133/2021 obriga os órgãos a publicar. Licitações que um órgão publica só no diário oficial ou no site próprio não aparecem.
@@ -52,7 +66,7 @@ ${EMPRESA.produto} é um serviço da ${quemSomos()}. Não é órgão público e 
 
 ## Preço e teste
 
-- R$ ${PRECO_MENSAL} por mês, plano único. ${DIAS_TESTE} dias grátis, sem cartão, sem fidelidade e sem multa.
+- R$ ${PRECO_MENSAL} por mês ou R$ ${PRECO_ANUAL} por ano, plano único. ${DIAS_TESTE} dias grátis, sem cartão, sem fidelidade e sem multa.
 - Preço de fundador: as 10 primeiras empresas pagam R$ ${PRECO_MENSAL} por mês, sem reajuste, enquanto a assinatura estiver ativa. Reembolso integral se desistir em até 7 dias depois do primeiro pagamento.
 
 ## Documentos

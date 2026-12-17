@@ -91,3 +91,74 @@ export function trilha(base: string, itens: { nome: string; path: string }[]): J
     itemListElement: itens.map((i, n) => ({ "@type": "ListItem", position: n + 1, name: i.nome, item: `${base}${i.path}` })),
   };
 }
+
+type Pergunta = { q: string; a: string };
+
+const migalhas = (base: string, itens: { nome: string; path: string }[]) => ({
+  "@type": "BreadcrumbList",
+  itemListElement: itens.map((i, n) => ({ "@type": "ListItem", position: n + 1, name: i.nome, item: `${base}${i.path}` })),
+});
+
+const perguntas = (url: string, itens: Pergunta[]) => ({
+  "@type": "FAQPage",
+  "@id": `${url}#faq`,
+  inLanguage: "pt-BR",
+  mainEntity: itens.map((i) => ({ "@type": "Question", name: i.q, acceptedAnswer: { "@type": "Answer", text: i.a } })),
+});
+
+/** A data page (licitações por estado e setor): the page, its trail and the FAQ printed on it, dated. */
+export function paginaDeDados(
+  base: string,
+  p: { path: string; nome: string; descricao: string; modificado: string; trilha: { nome: string; path: string }[]; faq: Pergunta[] },
+): JsonLd {
+  const url = `${base}${p.path}`;
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      organizacao(base),
+      site(base),
+      {
+        "@type": "WebPage",
+        "@id": url,
+        url,
+        name: p.nome,
+        description: p.descricao,
+        inLanguage: "pt-BR",
+        dateModified: p.modificado,
+        isPartOf: { "@id": `${base}/#site` },
+        publisher: { "@id": `${base}/#organizacao` },
+      },
+      migalhas(base, p.trilha),
+      ...(p.faq.length ? [perguntas(url, p.faq)] : []),
+    ],
+  };
+}
+
+/** A guide: Article with its dates and publisher, its trail and, when the page prints one, its FAQ. */
+export function artigo(
+  base: string,
+  p: { path: string; titulo: string; descricao: string; publicado: string; modificado: string; trilha: { nome: string; path: string }[]; faq?: Pergunta[] },
+): JsonLd {
+  const url = `${base}${p.path}`;
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      organizacao(base),
+      {
+        "@type": "Article",
+        "@id": `${url}#artigo`,
+        mainEntityOfPage: url,
+        headline: p.titulo,
+        description: p.descricao,
+        inLanguage: "pt-BR",
+        datePublished: p.publicado,
+        dateModified: p.modificado,
+        author: { "@id": `${base}/#organizacao` },
+        publisher: { "@id": `${base}/#organizacao` },
+        image: `${base}/opengraph-image`,
+      },
+      migalhas(base, p.trilha),
+      ...(p.faq?.length ? [perguntas(url, p.faq)] : []),
+    ],
+  };
+}

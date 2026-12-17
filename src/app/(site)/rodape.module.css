@@ -1,0 +1,8 @@
+/* Footer row with the public data pages and guides: crawl paths from every site page. */
+.links { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 32px 40px; padding-bottom: 40px; font-size: 14px; }
+@media (max-width: 700px) { .links { grid-template-columns: minmax(0, 1fr); } }
+.links nav { display: flex; flex-direction: column; gap: 10px; }
+.links nav .kicker { margin-bottom: 6px; }
+.ufs { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.links a { color: var(--on-ink-muted) !important; }
+.links a:hover { color: var(--on-dark) !important; }

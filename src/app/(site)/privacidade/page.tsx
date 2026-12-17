@@ -1,12 +1,9 @@
 import type { Metadata } from "next";
+import { metadados } from "@/lib/seo";
 import Link from "next/link";
 import { DOCUMENTOS, EMPRESA, quemSomos } from "@/lib/empresa";
 
-export const metadata: Metadata = {
-  title: "Privacidade",
-  description: "Quais dados o Vencedital guarda, para quê, com quem compartilha, por quanto tempo e como apagar sua conta.",
-  alternates: { canonical: "/privacidade" },
-};
+export const metadata: Metadata = metadados("Privacidade", "Quais dados o Vencedital guarda, para quê, com quem compartilha, por quanto tempo e como apagar sua conta.", "/privacidade");
 
 const GUARDAMOS = [
   [
