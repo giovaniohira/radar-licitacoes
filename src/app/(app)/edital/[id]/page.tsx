@@ -369,6 +369,7 @@ async function Edital({ params }: PageProps<"/edital/[id]">) {
         )}
       </section>
 
+
       <div className="cols">
         <div className="col-main">
           <ResumoIA
@@ -378,6 +379,9 @@ async function Edital({ params }: PageProps<"/edital/[id]">) {
             inicial={resumo ? { resumo: resumo.dados, documento: resumo.documento } : null}
             detalhes={detalhes}
           />
+          <Suspense fallback={<section className="card card-pad" style={{ minHeight: 96 }}><p className="small muted">Buscando compras parecidas…</p></section>}>
+            <QuemJaGanhou cnpj={e.cnpj} objeto={e.objeto} excluir={`${e.orgao} ${e.municipio ?? ""} ${e.unidade ?? ""}`} uf={e.uf} esfera={e.esfera} estimado={e.valor_estimado == null ? null : Number(e.valor_estimado)} />
+          </Suspense>
         </div>
 
         <aside className="col-side">
@@ -395,9 +399,6 @@ async function Edital({ params }: PageProps<"/edital/[id]">) {
               <Notas editalId={e.id} inicial={det.notas} valorProposta={p?.valor_proposta ?? null} valorEstimado={e.valor_estimado} />
             </>
           )}
-          <Suspense fallback={<section className="card card-pad"><p className="small muted">Buscando contratos parecidos deste órgão…</p></section>}>
-            <QuemJaGanhou cnpj={e.cnpj} objeto={e.objeto} excluir={`${e.orgao} ${e.municipio ?? ""} ${e.unidade ?? ""}`} uf={e.uf} esfera={e.esfera} />
-          </Suspense>
           {!det && (
             <section className="card card-pad stack">
               <div className="card-title">

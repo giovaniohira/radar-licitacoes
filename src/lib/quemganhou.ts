@@ -1,9 +1,11 @@
 import type { Pool } from "pg";
+import { semAbertura } from "./format";
 
 /**
- * "Quem já ganhou aqui": contracts the same buyer (orgao_cnpj) signed for something similar to an open edital.
- * Similar = the contract text shares enough of the edital's distinctive words (see minimoDePalavras), after dropping
- * procurement boilerplate and the buyer's own name. See docs/empresa/spec-quem-ganhou.md.
+ * "Quem já ganhou aqui": contracts signed for something similar to an open edital, by the same buyer or, when it has
+ * too little history, by other buyers of the same state and sphere; summed up as price range, discount and who wins.
+ * Similar = the contract shares at least two of the edital's first three distinctive words (see CABECA), after dropping
+ * procurement boilerplate and the buyer's own name.
  */
 
 /** Words that appear in almost every notice and say nothing about what is being bought. */
@@ -28,7 +30,10 @@ const GENERICAS = new Set(
    periodicos periodica periodico executivo basico basica especializados tecnicos tecnica tecnicas tecnico elaboracao
    selecao propostas proposta consiste formalizacao convocacao interessados procedimento procedimentos portaria
    credenciamento credenciar credenciada credenciadas credenciado credenciados adesao empenho emergencial emergencia
-   preventiva preventivo corretiva corretivo instalacao adequacao finalidade anuencia`
+   preventiva preventivo corretiva corretivo instalacao adequacao finalidade anuencia abertura administrativo administrativa
+   fornecedora fornecedor fornecedores dois duas tres quatro cinco seis sete oito nove dez doze novo novos nova novas zero
+   proveniente provenientes recurso recursos prestados prestada prestadas compreendendo entregues entregue destinando oficial
+   usuario usuarios produto produtos`
     .split(/\s+/)
     .filter(Boolean),
 );
@@ -37,14 +42,15 @@ const semAcento = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLow
 const palavras = (s: string) => semAcento(s).split(/[^a-z0-9]+/).filter(Boolean);
 
 /**
- * Up to `max` distinctive words of an edital's object, in the order they appear. Only the start of the text is read:
+ * Up to `max` distinctive words of an edital's object, in the order they appear. Only the start of the text is read
+ * (after the boilerplate opening):
  * that is where the object is stated; the tail is specifications and conditions. `excluir` is text whose words are
  * dropped too (buyer, unit, city), since every contract of the same buyer mentions them.
  */
 export function termosDoObjeto(objeto: string, excluir = "", max = 6): string[] {
   const proprios = new Set(palavras(excluir));
   const vistos = new Set<string>();
-  for (const w of palavras(objeto.slice(0, 260))) {
+  for (const w of palavras(semAbertura(objeto).slice(0, 260))) {
     if (w.length < 4 || /\d/.test(w) || GENERICAS.has(w) || proprios.has(w)) continue;
     vistos.add(w);
     if (vistos.size >= max) break;
@@ -52,6 +58,7 @@ export function termosDoObjeto(objeto: string, excluir = "", max = 6): string[] 
   return [...vistos];
 }
 
+/** A contract that matched, with what the summary needs. */
 export interface ContratoParecido {
   id: string;
   objeto: string;
@@ -62,133 +69,254 @@ export interface ContratoParecido {
   valor_global: number | null;
   data_assinatura: string | null;
   compra_id: string | null;
+  tipo_contrato: string | null;
+  /** valor_estimado of the edital the contract came from, when we hold it. */
+  estimado_compra: number | null;
   tem_edital: boolean;
+  /** All contracts of the compra (matched or not), when its edital is ours. */
+  contratos_da_compra: number | null;
 }
-
-export interface QuemGanhou {
-  contratos: ContratoParecido[];
-  /** How many similar contracts the buyer has in total (the list shows at most `limite`). */
-  total: number;
-  desde: string | null;
-  valorMin: number | null;
-  valorMax: number | null;
-}
-
-export const LIMITE_QUEM_GANHOU = 5;
 
 /**
- * Words a contract must share with the edital: at least two (the one word when the edital has just one) and at least
- * a third of them, so a long object cannot be matched by a few generic words. On top of that, one of the first
- * `PALAVRAS_DO_OBJETO` words must match: they say what is bought, while the rest is often a place or a unit name.
- * A stricter rule only means more "não achamos".
+ * The first CABECA words say what is bought; the rest is often a place, a unit or who it is for. A contract must share
+ * two of them (all of them when the object has fewer than two), one being the first word, which buscaDoEdital makes
+ * the more specific of the first two ("motocicleta" over "veículo", so an ambulance for the health unit is not a
+ * match). Contracts that share more words come first.
  */
-export const minimoDePalavras = (n: number) => (n <= 1 ? n : Math.max(2, Math.ceil(n / 3)));
-export const PALAVRAS_DO_OBJETO = 2;
+export const CABECA = 3;
 
 /**
- * tsquery for the GIN index: a necessary condition for a contract to be accepted, so the index can narrow the buyer's
- * rows. A contract needs at least two words, one of them from the head, so it must contain a pair (head word, other word)
- * together. Pairs in AND are far more selective than the plain OR of all words, which for a common word such as
- * "equipamentos" pulls tens of thousands of contracts from every buyer in Brazil before the buyer filter applies.
+ * The match rule as a tsquery: the first word with each other head word. Pairs in AND are selective, so the GIN index
+ * narrows the rows a lot; it is a plain string, so the planner can also AND it with the buyer's or the state's index.
  */
 export function prefiltroGin(termos: string[]): string {
-  if (termos.length === 0) return "";
-  if (minimoDePalavras(termos.length) !== 2) return termos.join(" | ");
-  const pares: string[] = [];
-  termos.slice(0, PALAVRAS_DO_OBJETO).forEach((h, i) => {
-    termos.forEach((x, j) => {
-      if (j !== i && !(j < PALAVRAS_DO_OBJETO && j < i)) pares.push(`(${h} & ${x})`);
-    });
-  });
-  return pares.join(" | ");
+  const [a, ...resto] = termos.slice(0, CABECA);
+  if (!resto.length) return a ?? "";
+  return resto.map((b) => `(${a} & ${b})`).join(" | ");
+}
+
+/** Puts the rarer of the first two words first. `freq` is each word's share of contracts, null = rarer than any listed. */
+export function chaveNaFrente(termos: string[], freq: (number | null)[]): string[] {
+  const f = (i: number) => freq[i] ?? 0;
+  return termos.length >= 2 && f(1) < f(0) ? [termos[1], termos[0], ...termos.slice(2)] : termos;
+}
+
+/** Most contracts read per lookup; a buyer or state rarely has more for one object, and the summary is stable well before. */
+export const MAX_PARECIDOS = 300;
+
+/**
+ * Goods or services, from how the object is worded: "aquisição de ônibus" and "serviço de transporte escolar" share
+ * words but not a market. Null when the wording does not say (the contract's categoria is then not looked at).
+ */
+export function tipoDoObjeto(objeto: string): "compra" | "servico" | null {
+  // The first telling word wins: "aquisição de fraldas ... usuários do serviço" is goods, "serviço de manutenção" is not.
+  const m = semAcento(objeto.slice(0, 200)).match(/\b(?:(servicos?|prestacao|locacao|manutencao|obras?|reforma|construcao)|aquisicao|aquisicoes|compra|fornecimento)\b/);
+  return m ? (m[1] ? "servico" : "compra") : null;
 }
 
 /**
- * $2 words, $3 minimum words, $4 list size, $5 how many leading words count as the object, $6 index prefilter (prefiltroGin).
- * `onde` picks whose contracts are read: the buyer ($1 CNPJ), or other buyers of the same state and sphere (see quemGanhouNaUf).
+ * $2 words, $3 prefiltroGin (which is also the match rule: the first word and another head word), $4 row cap,
+ * $5 tipoDoObjeto ('' = any). `onde` picks whose contracts are read.
  */
-export const sqlQuemGanhou = (onde: string) => `with q as (select to_tsquery('portuguese', f_unaccent(t)) as tq, n from unnest($2::text[]) with ordinality as u(t, n)),
+const sqlParecidos = (onde: string) => `with q as (select to_tsquery('portuguese', f_unaccent(t)) as tq, n from unnest($2::text[]) with ordinality as u(t, n)),
           m as (
-            select k.id, k.objeto, k.orgao, k.municipio, k.fornecedor, k.fornecedor_ni, k.valor_global, k.data_assinatura, k.compra_id,
-                   (select count(*) from q where k.busca @@ q.tq) as acertos,
-                   (select count(*) from q where q.n <= $5 and k.busca @@ q.tq) as da_cabeca
+            select k.id, k.objeto, k.orgao, k.municipio, k.fornecedor, k.fornecedor_ni, k.valor_global, k.data_assinatura,
+                   k.compra_id, k.tipo_contrato, (select count(*) from q where k.busca @@ q.tq) as acertos
             from contratos k
             where ${onde} and k.tipo_pessoa <> 'PF' and k.fornecedor is not null
-              and k.busca @@ to_tsquery('portuguese', $6)
-          ),
-          -- Only contracts within one word of the best match: a buyer with a close match should not also list loose ones.
-          ok as (
-            select * from m where acertos >= $3 and da_cabeca >= 1
-              and acertos >= (select max(acertos) from m where acertos >= $3 and da_cabeca >= 1) - 1
-          ),
-          s as (
-            select count(*) as total, min(data_assinatura)::text as desde,
-                   (min(valor_global) filter (where valor_global > 0))::float8 as vmin,
-                   (max(valor_global) filter (where valor_global > 0))::float8 as vmax
-            from ok
-          ),
-          top as (
-            select * from ok order by acertos desc, data_assinatura desc nulls last, valor_global desc nulls last limit $4
+              and k.busca @@ to_tsquery('portuguese', $3)
+              -- A contract without categoria is kept either way.
+              and ($5 = '' or k.categoria is null or ($5 = 'compra') = (k.categoria = 'Compras'))
           )
-     select top.id, top.objeto, top.orgao, top.municipio, top.fornecedor, top.fornecedor_ni, top.valor_global::float8 as valor_global,
-            top.data_assinatura::text as data_assinatura, top.compra_id,
-            exists (select 1 from editais e where e.id = top.compra_id) as tem_edital,
-            s.total, s.desde, s.vmin, s.vmax
-     from s left join top on true
-     order by top.data_assinatura desc nulls last, top.valor_global desc nulls last`;
+     -- Count and dates over every match, not just the rows returned.
+     select count(*) over () as total, min(m.data_assinatura) over ()::text as desde_todos, max(m.data_assinatura) over ()::text as ultima_todos,
+            m.id, m.objeto, m.orgao, m.municipio, m.fornecedor, m.fornecedor_ni, m.valor_global::float8 as valor_global,
+            m.data_assinatura::text as data_assinatura, m.compra_id, m.tipo_contrato,
+            e.valor_estimado::float8 as estimado_compra, e.id is not null as tem_edital,
+            -- How many contracts the whole compra has, to tell a full match from some lots of it (discount).
+            case when e.id is not null then (select count(*) from contratos c2 where c2.compra_id = m.compra_id)::int end as contratos_da_compra
+     from m left join editais e on e.id = m.compra_id
+     order by m.acertos desc, m.data_assinatura desc nulls last
+     limit $4`;
 
-const SQL_DO_ORGAO = sqlQuemGanhou("k.orgao_cnpj = $1");
-// Other buyers of the same state and sphere, last 24 months: $1 UF, $7 esfera, $8 the buyer itself (already looked at).
-const SQL_DA_UF = sqlQuemGanhou(
-  "k.uf = $1 and k.esfera = $7 and k.orgao_cnpj <> $8 and k.data_assinatura >= current_date - interval '24 months'",
-);
+const SQL_DO_ORGAO = sqlParecidos("k.orgao_cnpj = $1");
+// Other buyers of the same state and sphere, last 24 months: $1 UF, $6 esfera, $7 the buyer itself (already looked at).
+const SQL_DA_UF = sqlParecidos("k.uf = $1 and k.esfera = $6 and k.orgao_cnpj <> $7 and k.data_assinatura >= current_date - interval '24 months'");
 
-async function rodar(db: Pool, sql: string, primeiro: string, termos: string[], limite: number, extra: string[] = []): Promise<QuemGanhou> {
-  const vazio: QuemGanhou = { contratos: [], total: 0, desde: null, valorMin: null, valorMax: null };
-  if (!termos.length) return vazio;
-  // Each word goes through the same Portuguese stemming as the index (f_unaccent + 'portuguese'), one tsquery per word.
-  const { rows } = await db.query<ContratoParecido & { total: string; desde: string | null; vmin: number | null; vmax: number | null }>(sql, [
-    primeiro,
-    termos,
-    minimoDePalavras(termos.length),
-    limite,
-    PALAVRAS_DO_OBJETO,
-    prefiltroGin(termos),
-    ...extra,
-  ]);
-  const s = rows[0];
-  if (!s || Number(s.total) === 0) return vazio;
-  return {
-    contratos: rows
-      .filter((r) => r.id)
-      .map((r) => ({
-        id: r.id,
-        objeto: r.objeto,
-        orgao: r.orgao,
-        municipio: r.municipio,
-        fornecedor: r.fornecedor,
-        fornecedor_ni: r.fornecedor_ni,
-        valor_global: r.valor_global,
-        data_assinatura: r.data_assinatura,
-        compra_id: r.compra_id,
-        tem_edital: r.tem_edital,
-      })),
-    total: Number(s.total),
-    desde: s.desde,
-    valorMin: s.vmin,
-    valorMax: s.vmax,
-  };
+/** What to look for: the edital's words (termosDoObjeto) and kind (tipoDoObjeto). */
+export interface Busca {
+  termos: string[];
+  tipo: "compra" | "servico" | null;
 }
 
-export const quemGanhou = (db: Pool, cnpj: string, termos: string[], limite = LIMITE_QUEM_GANHOU) =>
-  rodar(db, SQL_DO_ORGAO, cnpj, termos, limite);
+/**
+ * The words and kind of an edital's object, with the more specific of the first two words first. How common each word
+ * is comes from the planner's statistics of contratos.busca (pg_stats): free, and refreshed by autovacuum's analyze.
+ */
+export async function buscaDoEdital(db: Pool, objeto: string, excluir = ""): Promise<Busca> {
+  const termos = termosDoObjeto(objeto, excluir);
+  const tipo = tipoDoObjeto(objeto);
+  if (termos.length < 2) return { termos, tipo };
+  const { rows } = await db.query<{ f: number | null }>(
+    `select (select max(u.f) from pg_stats s, unnest(s.most_common_elems::text::text[], s.most_common_elem_freqs) as u(e, f)
+             where s.tablename = 'contratos' and s.attname = 'busca'
+               and u.e = any(tsvector_to_array(to_tsvector('portuguese', f_unaccent(t))))) as f
+     from unnest($1::text[]) with ordinality as x(t, n) order by n`,
+    [termos.slice(0, 2)],
+  );
+  return { termos: chaveNaFrente(termos, rows.map((r) => r.f)), tipo };
+}
 
-/** The same search over the other buyers of the edital's state and sphere (municipal, state, federal), for a buyer with too little history. */
-export const quemGanhouNaUf = (db: Pool, uf: string, esfera: string, excluirCnpj: string, termos: string[], limite = LIMITE_QUEM_GANHOU) =>
-  rodar(db, SQL_DA_UF, uf, termos, limite, [esfera, excluirCnpj]);
+export interface Parecidos {
+  /** The closest MAX_PARECIDOS matches. */
+  contratos: ContratoParecido[];
+  /** Over every match, not just `contratos`. */
+  total: number;
+  desde: string | null;
+  ultima: string | null;
+  /** The lookup ran out of time: nothing to say, but not "nothing found" either. */
+  esgotado: boolean;
+}
 
-/** Below this many similar contracts of the buyer itself, the section shows the state's other buyers instead. */
-export const MINIMO_DO_ORGAO = 2;
+/** A lookup slower than this gives up: the page must not wait on one very common pair of words. */
+export const TEMPO_MAXIMO_MS = 1500;
+
+async function rodar(db: Pool, sql: string, primeiro: string, { termos, tipo }: Busca, extra: string[] = []): Promise<Parecidos> {
+  const vazio: Parecidos = { contratos: [], total: 0, desde: null, ultima: null, esgotado: false };
+  if (!termos.length) return vazio;
+  const c = await db.connect();
+  try {
+    await c.query("begin");
+    await c.query(`set local statement_timeout = ${TEMPO_MAXIMO_MS}`);
+    // Each word goes through the same Portuguese stemming as the index (f_unaccent + 'portuguese'), one tsquery per word.
+    const { rows } = await c.query<ContratoParecido & { total: string; desde_todos: string | null; ultima_todos: string | null }>(sql, [
+      primeiro,
+      termos,
+      prefiltroGin(termos),
+      MAX_PARECIDOS,
+      tipo ?? "",
+      ...extra,
+    ]);
+    await c.query("commit");
+    const r = rows[0];
+    return {
+      contratos: rows.map((k) => {
+        const { total, desde_todos, ultima_todos, ...c } = k;
+        void [total, desde_todos, ultima_todos];
+        return c;
+      }),
+      total: r ? Number(r.total) : 0,
+      desde: r?.desde_todos ?? null,
+      ultima: r?.ultima_todos ?? null,
+      esgotado: false,
+    };
+  } catch (e) {
+    await c.query("rollback").catch(() => {});
+    if ((e as { code?: string }).code !== "57014") throw e; // query_canceled
+    console.warn(`quemganhou: lookup over ${TEMPO_MAXIMO_MS}ms for ${termos.join(" ")}`);
+    return { ...vazio, esgotado: true };
+  } finally {
+    c.release();
+  }
+}
+
+export const parecidosDoOrgao = (db: Pool, cnpj: string, busca: Busca) => rodar(db, SQL_DO_ORGAO, cnpj, busca);
+
+/** The same search over the other buyers of the edital's state and sphere (municipal, state, federal). */
+export const parecidosNaUf = (db: Pool, uf: string, esfera: string, excluirCnpj: string, busca: Busca) =>
+  rodar(db, SQL_DA_UF, uf, busca, [esfera, excluirCnpj]);
+
+/** Below this many similar purchases a summary is noise: the block says "pouco histórico" instead. */
+export const MINIMO_DE_COMPRAS = 3;
+
+// Empenhos and "Outros" are mostly slices of a bigger purchase (one order against a price register), not its price;
+// comodato, concessão and arrendamento are not a purchase price at all. (PNCP lists amendments apart, not here.)
+const SO_PARCELA = new Set(["Empenho", "Outros", "Comodato", "Concessão", "Arrendamento"]);
+
+/** Linear-interpolated quantile (0..1) of a non-empty list. */
+export const quantil = (xs: number[], p: number) => {
+  const s = [...xs].sort((a, b) => a - b);
+  const i = (s.length - 1) * p;
+  const lo = Math.floor(i);
+  return s[lo] + (s[Math.min(lo + 1, s.length - 1)] - s[lo]) * (i - lo);
+};
+
+export interface Vencedor {
+  ni: string | null;
+  nome: string;
+  /** Purchases won (several contracts of one purchase count once). */
+  compras: number;
+  valor: number;
+}
+
+export interface Resumo {
+  contratos: number;
+  /** Distinct purchases: contracts of the same compra (lots, suppliers) count once. */
+  compras: number;
+  desde: string | null;
+  ultima: string | null;
+  /**
+   * Total of each purchase, from its real contracts (not empenhos): the middle half (p25..p75) and median, since the
+   * extremes are mostly a single lot or a huge framework. Null below MINIMO_DE_COMPRAS purchases with a value.
+   */
+  preco: { n: number; p25: number; mediana: number; p75: number } | null;
+  /** Median of (sum of the purchase's contracts / its edital's estimate - 1), negative = below; null below MINIMO_DE_COMPRAS. */
+  desconto: { n: number; mediana: number } | null;
+  /** Top suppliers by purchases won, then value. */
+  vencedores: Vencedor[];
+  /** Share of the purchases won by the top supplier and by the top three (0..1). */
+  lider: number;
+  top3: number;
+}
+
+/** Sums up the matched contracts. Pure, so it is tested without a database. */
+export function resumir(cs: ContratoParecido[]): Resumo {
+  const compra = (c: ContratoParecido) => c.compra_id ?? c.id;
+  const compras = new Map<string, ContratoParecido[]>();
+  for (const c of cs) compras.set(compra(c), [...(compras.get(compra(c)) ?? []), c]);
+
+  const totais: number[] = [];
+  const descontos: number[] = [];
+  for (const g of compras.values()) {
+    const reais = g.filter((c) => !SO_PARCELA.has(c.tipo_contrato ?? "") && (c.valor_global ?? 0) > 0);
+    if (!reais.length) continue;
+    const soma = reais.reduce((a, c) => a + (c.valor_global ?? 0), 0);
+    totais.push(soma);
+    const est = g[0].estimado_compra;
+    // Only when every contract of the compra matched and is a real one: some lots alone would look like a discount.
+    // A sum far off the estimate is still a mismatched link (a typo, a cancelled lot); it would skew the median.
+    const inteira = g[0].contratos_da_compra != null && g[0].contratos_da_compra === g.length && reais.length === g.length;
+    if (inteira && est && est > 0 && soma / est > 0.3 && soma / est < 1.5) descontos.push(soma / est - 1);
+  }
+
+  const porFornecedor = new Map<string, Vencedor & { ids: Set<string> }>();
+  for (const c of cs) {
+    const k = c.fornecedor_ni ?? c.fornecedor ?? "";
+    const v = porFornecedor.get(k) ?? { ni: c.fornecedor_ni, nome: c.fornecedor ?? "", compras: 0, valor: 0, ids: new Set<string>() };
+    v.ids.add(compra(c));
+    v.compras = v.ids.size;
+    v.valor += c.valor_global && c.valor_global > 0 ? c.valor_global : 0;
+    porFornecedor.set(k, v);
+  }
+  const vencedores = [...porFornecedor.values()]
+    .sort((a, b) => b.compras - a.compras || b.valor - a.valor)
+    .map(({ ni, nome, compras, valor }) => ({ ni, nome, compras, valor }));
+  const n = compras.size;
+  const ganhas = (k: number) => (n ? Math.min(1, vencedores.slice(0, k).reduce((a, v) => a + v.compras, 0) / n) : 0);
+  const datas = cs.map((c) => c.data_assinatura).filter((d): d is string => !!d).sort();
+
+  return {
+    contratos: cs.length,
+    compras: n,
+    desde: datas[0] ?? null,
+    ultima: datas.at(-1) ?? null,
+    preco: totais.length >= MINIMO_DE_COMPRAS ? { n: totais.length, p25: quantil(totais, 0.25), mediana: quantil(totais, 0.5), p75: quantil(totais, 0.75) } : null,
+    desconto: descontos.length >= MINIMO_DE_COMPRAS ? { n: descontos.length, mediana: quantil(descontos, 0.5) } : null,
+    vencedores: vencedores.slice(0, 5),
+    lider: ganhas(1),
+    top3: ganhas(3),
+  };
+}
 
 /** Publication date of the oldest contract we hold, so the empty state says how far back we really look. */
 export async function contratoMaisAntigo(db: Pool): Promise<string | null> {
