@@ -68,13 +68,20 @@ const ranking = (sql: string, limit?: number) =>
   `(select coalesce(json_agg(x order by x.valor desc), '[]') from (${sql} order by valor desc${limit ? ` limit ${limit}` : ""}) x)`;
 
 /**
+ * PNCP has typos in valor_global (a fuel contract of R$ 2,7 bi in a town of 20 thousand people), and a handful of
+ * them would top every ranking. Sums and medians ignore values above R$ 1 bi for municipal buyers and R$ 10 bi for
+ * the others. ponytail: fixed caps; compare with the buyer's own history if real contracts start being cut.
+ */
+export const VALOR_PLAUSIVEL = `case when valor_global > (case when esfera = 'M' then 1e9 else 1e10 end) then null else valor_global end`;
+
+/**
  * Every Mercado figure from one pass over the period: the contracts table is wide (raw PNCP payload), so the
  * period is read once into the narrow CTE `c` and all aggregates run on that, instead of seven scans.
  */
 export async function analisar(db: Pool, f: MercadoFiltro) {
   const { where, params, dias } = whereContratos(f);
   const sql = `with c as materialized (
-      select publicado_em, valor_global, fornecedor_ni, fornecedor, orgao_cnpj, orgao, uf, categoria
+      select publicado_em, ${VALOR_PLAUSIVEL} as valor_global, fornecedor_ni, fornecedor, orgao_cnpj, orgao, uf, categoria
       from contratos ${where}
     )
     select
