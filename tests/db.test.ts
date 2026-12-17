@@ -91,9 +91,9 @@ describe.skipIf(!url)("database", () => {
     const db = pool();
     const [{ id: userId }] = (await db.query(`insert into users (email) values ('p@b.com') returning id`)).rows;
     const [a, b, c] = fixture.map((f) => f.numeroControlePNCP);
-    await db.query(`insert into resumos (edital_id, documento, dados, modelo) values ($1, 'x.pdf', $2, 'm')`, [
+    await db.query(`insert into resumos (edital_id, documento, dados, modelo, versao) values ($1, 'x.pdf', $2, 'm', 2)`, [
       a,
-      JSON.stringify({ exigencias_habilitacao: ["CND federal", "Atestado técnico"] }),
+      JSON.stringify({ habilitacao: { juridica: [], fiscal_trabalhista: ["CND federal"], tecnica: ["Atestado técnico"], economica: [] } }),
     ]);
     for (const id of [a, b, c]) await addToPipeline(db, userId, id);
     await addToPipeline(db, userId, a); // second add is a no-op

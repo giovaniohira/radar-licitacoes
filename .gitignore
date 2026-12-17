@@ -60,3 +60,4 @@ out/
 .idea/
 .env.*
 !.env.example
+.resumo-cache/

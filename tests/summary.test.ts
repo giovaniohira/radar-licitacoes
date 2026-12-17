@@ -2,18 +2,9 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { deflateRawSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
 import { downloadPdf, ResumoError, summarizePdf, type Resumo } from "@/lib/summary";
+import { umResumo } from "./fixtures/resumo";
 
-const resumo: Resumo = {
-  objeto: "Compra de notebooks",
-  valor_estimado: "R$ 100.000,00",
-  prazos: [{ evento: "Sessão pública", data: "29/10/2026 09:00" }],
-  exigencias_habilitacao: ["CND federal"],
-  exclusivo_me_epp: true,
-  garantia: "não exige",
-  criterio_julgamento: "Menor preço por item",
-  local_entrega_execucao: "Sede da prefeitura",
-  pontos_de_atencao: ["Amostra em 3 dias úteis"],
-};
+const resumo: Resumo = umResumo();
 
 /** A minimal deflated ZIP, enough for pdfDoZip (CRC left at 0: the reader does not check it). */
 function fazerZip(arquivos: Record<string, string>): Buffer {

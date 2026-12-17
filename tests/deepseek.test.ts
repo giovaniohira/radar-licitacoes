@@ -1,18 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { DEEPSEEK_URL, extrairTexto, resumirTexto } from "@/lib/deepseek";
 import { ResumoError, provedor, resumoConfigurado, type Resumo } from "@/lib/summary-tipos";
+import { umResumo } from "./fixtures/resumo";
 
-const RESUMO: Resumo = {
-  objeto: "Aquisição de notebooks.",
-  valor_estimado: "R$ 100.000,00",
-  prazos: [{ evento: "Sessão pública", data: "30/11/2026 09:00" }],
-  exigencias_habilitacao: ["Certidão negativa federal"],
-  exclusivo_me_epp: true,
-  garantia: "não exige",
-  criterio_julgamento: "menor preço",
-  local_entrega_execucao: "Curitiba/PR",
-  pontos_de_atencao: ["Amostra em 3 dias"],
-};
+const RESUMO: Resumo = umResumo();
 
 const resposta = (corpo: unknown, status = 200) => new Response(JSON.stringify(corpo), { status, headers: { "content-type": "application/json" } });
 const boa = (over: Record<string, unknown> = {}) =>
@@ -58,19 +49,39 @@ describe("resumirTexto (DeepSeek)", () => {
     const corpo = JSON.parse(init.body);
     expect(corpo).toMatchObject({ model: "deepseek-flash", response_format: { type: "json_object" }, thinking: { type: "disabled" } });
     expect(corpo.messages[0].content).toContain("json"); // the API requires the word json in the prompt
-    expect(corpo.messages[0].content).toContain("pontos_de_atencao"); // and the schema
+    expect(corpo.messages[0].content).toContain("pegadinhas"); // and the schema
     expect(corpo.messages[1].content).toContain("TEXTO DO EDITAL");
+  });
+
+  it("accepts accented enum values, which json_object mode does not prevent", async () => {
+    const comAcento = { ...RESUMO, veredito: { nivel: "Atenção", motivo: "m" }, pegadinhas: [{ ...RESUMO.pegadinhas[0], severidade: "Média" }] };
+    const fetchImpl = vi.fn().mockResolvedValue(boa({ choices: [{ message: { content: JSON.stringify(comAcento) }, finish_reason: "stop" }] }));
+    const { resumo } = await resumirTexto("x", { fetchImpl, apiKey: "k" });
+    expect(resumo.veredito.nivel).toBe("atencao");
+    expect(resumo.pegadinhas[0].severidade).toBe("media");
+  });
+
+  it("retries a malformed reply once", async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(boa({ choices: [{ message: { content: "{ cortado" }, finish_reason: "stop" }] }))
+      .mockResolvedValueOnce(boa());
+    expect((await resumirTexto("x", { fetchImpl, apiKey: "k" })).resumo).toEqual(RESUMO);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 
   it("turns every failure into a ResumoError the page can show", async () => {
     const opcoes = { apiKey: "k" };
+    const erro = vi.spyOn(console, "error").mockImplementation(() => {});
     const falha = (fetchImpl: typeof fetch) => resumirTexto("x", { ...opcoes, fetchImpl });
-    await expect(falha(vi.fn().mockResolvedValue(resposta({}, 500)))).rejects.toThrow(/indisponível/);
-    await expect(falha(vi.fn().mockResolvedValue(boa({ choices: [{ message: { content: "   " }, finish_reason: "stop" }] })))).rejects.toThrow(/incompleto/);
-    await expect(falha(vi.fn().mockResolvedValue(boa({ choices: [{ message: { content: JSON.stringify(RESUMO) }, finish_reason: "length" }] })))).rejects.toThrow(/incompleto/);
-    await expect(falha(vi.fn().mockResolvedValue(boa({ choices: [{ message: { content: "não é json" }, finish_reason: "stop" }] })))).rejects.toThrow(/incompleto/);
-    await expect(falha(vi.fn().mockResolvedValue(boa({ choices: [{ message: { content: JSON.stringify({ objeto: "só isso" }) }, finish_reason: "stop" }] })))).rejects.toBeInstanceOf(ResumoError);
+    await expect(falha(vi.fn().mockImplementation(async () => resposta({}, 500)))).rejects.toThrow(/indisponível/);
+    await expect(falha(vi.fn().mockImplementation(async () => boa({ choices: [{ message: { content: "   " }, finish_reason: "stop" }] })))).rejects.toThrow(/incompleto/);
+    await expect(falha(vi.fn().mockImplementation(async () => boa({ choices: [{ message: { content: JSON.stringify(RESUMO) }, finish_reason: "length" }] })))).rejects.toThrow(/incompleto/);
+    await expect(falha(vi.fn().mockImplementation(async () => boa({ choices: [{ message: { content: "não é json" }, finish_reason: "stop" }] })))).rejects.toThrow(/incompleto/);
+    await expect(falha(vi.fn().mockImplementation(async () => boa({ choices: [{ message: { content: JSON.stringify({ objeto: "só isso" }) }, finish_reason: "stop" }] })))).rejects.toBeInstanceOf(ResumoError);
     await expect(resumirTexto("x", { fetchImpl: vi.fn(), apiKey: "" })).rejects.toThrow(/não configurado/);
+    await expect(falha(vi.fn().mockRejectedValue(new TypeError("fetch failed")))).rejects.toThrow(/indisponível/);
+    erro.mockRestore();
   });
 });
 

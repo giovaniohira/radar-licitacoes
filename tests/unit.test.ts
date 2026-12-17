@@ -562,3 +562,13 @@ describe("pausaParaRitmo", () => {
     expect(pausaParaRitmo(1000, 1)).toBe(0);
   });
 });
+
+describe("resumo v2 helpers", () => {
+  it("sorts pegadinhas by severity and flattens habilitação for the checklist", async () => {
+    const { pegadinhasOrdenadas, itensDeHabilitacao } = await import("@/lib/summary-tipos");
+    const { umResumo } = await import("./fixtures/resumo");
+    const r = umResumo();
+    expect(pegadinhasOrdenadas(r).map((p) => p.severidade)).toEqual(["alta", "media", "baixa"]);
+    expect(itensDeHabilitacao(r)).toEqual(["Contrato social", "CND federal", "Atestado de 50% do item"]);
+  });
+});

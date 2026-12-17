@@ -4,19 +4,12 @@ import type { Pool } from "pg";
 import { inflateRawSync } from "node:zlib";
 import { extrairTexto, resumirTexto } from "./deepseek";
 import { fetchArquivos, pickEdital, type EditalRow } from "./pncp";
-import { ResumoError, ResumoSchema, provedor, resumoConfigurado, type Resumo, type UsoDeTokens } from "./summary-tipos";
+import { RESUMO_VERSAO, ResumoError, ResumoSchema, SYSTEM_RESUMO, pedidoDeResumo, provedor, resumoConfigurado, type Resumo, type UsoDeTokens } from "./summary-tipos";
 
-export { ResumoError, ResumoSchema, provedor, resumoConfigurado, type Resumo, type UsoDeTokens };
-
-
-
+export { RESUMO_VERSAO, ResumoError, ResumoSchema, provedor, resumoConfigurado, type Resumo, type UsoDeTokens };
 
 export const LIMITE_DIARIO = Number(process.env.RESUMO_LIMITE_DIARIO ?? 10);
 const MAX_PDF_BYTES = 25 * 1024 * 1024;
-
-const SYSTEM = `Você lê editais de licitação brasileiros (Lei 14.133/2021) e resume para o dono de uma pequena empresa decidir se vale participar.
-Extraia apenas o que está no documento. Quando algo não estiver no edital, diga "não informado" em vez de supor.
-Escreva em português claro, sem juridiquês, com datas no formato dd/mm/aaaa hh:mm.`;
 
 export async function downloadPdf(url: string, fetchImpl: typeof fetch = fetch): Promise<Buffer> {
   const res = await fetchImpl(url, { signal: AbortSignal.timeout(120_000) });
@@ -77,13 +70,13 @@ export async function summarizePdf(pdf: Buffer, client?: Anthropic): Promise<{ r
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
     output_config: { effort: "medium", format: betaZodOutputFormat(ResumoSchema) },
-    system: SYSTEM,
+    system: SYSTEM_RESUMO,
     messages: [
       {
         role: "user",
         content: [
           { type: "document", source: { type: "base64", media_type: "application/pdf", data: pdf.toString("base64") } },
-          { type: "text", text: "Resuma este edital." },
+          { type: "text", text: pedidoDeResumo() },
         ],
       },
     ],
@@ -99,25 +92,29 @@ export async function summarizePdf(pdf: Buffer, client?: Anthropic): Promise<{ r
   };
 }
 
-/** Downloads the edital, summarizes it with Claude and stores it (one summary per edital, shared by everyone). */
+/** Downloads the edital, summarizes it and stores it (one summary per edital, shared by everyone). */
 export async function gerarResumo(db: Pool, edital: EditalRow): Promise<{ dados: Resumo; documento: string; uso: UsoDeTokens; modelo: string }> {
   const arquivo = pickEdital(await fetchArquivos(edital));
   if (!arquivo) throw new ResumoError("Este edital não tem documentos publicados no PNCP.");
   const { resumo, modelo, uso } = await summarizePdf(await downloadPdf(arquivo.url));
-  await db.query(`insert into resumos (edital_id, documento, dados, modelo) values ($1, $2, $3, $4) on conflict (edital_id) do nothing`, [
-    edital.id,
-    arquivo.url,
-    JSON.stringify(resumo),
-    modelo,
-  ]);
+  // Replaces a summary of an older version; two people generating the same edital at once just both write.
+  await db.query(
+    `insert into resumos (edital_id, documento, dados, modelo, versao) values ($1, $2, $3, $4, $5)
+     on conflict (edital_id) do update set documento = excluded.documento, dados = excluded.dados, modelo = excluded.modelo,
+       versao = excluded.versao, criado_em = now()`,
+    [edital.id, arquivo.url, JSON.stringify(resumo), modelo, RESUMO_VERSAO],
+  );
   return { dados: resumo, documento: arquivo.url, uso, modelo };
 }
 
 /**
- * Returns the cached summary or builds one. Counts against the user's daily quota only when Claude is called.
+ * Returns the cached summary (of the current version) or builds one. Counts against the user's daily quota only when Claude is called.
  */
 export async function getOrCreateResumo(db: Pool, edital: EditalRow, userId: number) {
-  const cached = await db.query<{ dados: Resumo; documento: string }>(`select dados, documento from resumos where edital_id = $1`, [edital.id]);
+  const cached = await db.query<{ dados: Resumo; documento: string }>(`select dados, documento from resumos where edital_id = $1 and versao >= $2`, [
+    edital.id,
+    RESUMO_VERSAO,
+  ]);
   if (cached.rows[0]) return cached.rows[0];
 
   const uso = await db.query<{ total: number }>(

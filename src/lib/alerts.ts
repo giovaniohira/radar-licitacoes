@@ -8,7 +8,7 @@ import * as Conc from "./concorrentes";
 import { htmlDaSecao, marcarEnviadas, recomprasDoUsuario, textoDaSecao, vazio, type Recompras } from "./recompra";
 import { blocoDoResumo, escolherParaResumo, resumoParaEmail, resumosDoCache, tetoDiario } from "./resumo-email";
 import { buildSearch, type EditalResumo } from "./search";
-import type { Resumo } from "./summary";
+import { ROTULO_SEVERIDADE, type Resumo } from "./summary-tipos";
 
 export interface Alert {
   id: number;
@@ -52,7 +52,8 @@ export async function matchesForAlert(db: Pool, a: Alert): Promise<EditalResumo[
   return (await db.query<EditalResumo>(sql, params)).rows;
 }
 
-const C = { text: "#18181b", muted: "#5f5f6b", border: "#e6e6e9", accent: "#1e293b", warn: "#b42318", bg: "#fbfbfa" };
+const C = { text: "#18181b", muted: "#5f5f6b", border: "#e6e6e9", accent: "#1e293b", warn: "#b42318", bg: "#fbfbfa", ok: "#067647", amber: "#b54708" };
+const COR_VEREDITO = { vale_olhar: C.ok, atencao: C.amber, provavelmente_nao: C.warn } as const;
 
 /** Table-based HTML so it renders the same in Gmail, Outlook and Apple Mail. */
 /** One e-mail's alert groups. */
@@ -131,7 +132,12 @@ export function renderDigest(
           .map((e) => {
             const b = blocoTexto(e);
             const resumo = b
-              ? `\n  Resumo por IA (confira no edital): ${b.objeto}\n${[b.prazo && `  Prazo no edital: ${b.prazo}`, `  Participação: ${b.meEpp}`, ...b.atencao.map((a) => `  Atenção: ${a}`)]
+              ? `\n  Resumo por IA (confira no edital): ${b.objeto}\n${[
+                  `  Veredito: ${b.veredito.rotulo}. ${b.veredito.motivo}`,
+                  b.prazo && `  Prazo no edital: ${b.prazo}`,
+                  `  Participação: ${b.meEpp}`,
+                  ...b.atencao.map((a) => `  Pegadinha (${ROTULO_SEVERIDADE[a.severidade].toLowerCase()}): ${a.texto}`),
+                ]
                   .filter(Boolean)
                   .join("\n")}\n  Ver resumo completo: ${link(e)}`
               : "";
@@ -151,9 +157,10 @@ export function renderDigest(
     if (!b) return "";
     return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:10px"><tr><td style="background:#f1f5f9;border-left:3px solid ${C.accent};padding:10px 12px;font-size:13px;line-height:19px;color:${C.text}">
 <div style="font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:${C.muted}">Resumo por IA · confira no edital</div>
+<div style="margin-top:4px;color:${COR_VEREDITO[b.veredito.nivel]}"><b>${escapeHtml(b.veredito.rotulo)}.</b> ${escapeHtml(b.veredito.motivo)}</div>
 <div style="margin-top:4px">${escapeHtml(b.objeto)}</div>
 ${b.prazo ? `<div style="margin-top:4px"><b>Prazo no edital:</b> ${escapeHtml(b.prazo)}</div>\n` : ""}<div style="margin-top:4px"><b>Participação:</b> ${escapeHtml(b.meEpp)}</div>
-${b.atencao.map((a) => `<div style="margin-top:4px;color:${C.warn}"><b>Atenção:</b> ${escapeHtml(a)}</div>\n`).join("")}<div style="margin-top:6px"><a href="${link(e)}" style="color:${C.accent};font-weight:600;text-decoration:underline">Ver resumo completo</a></div>
+${b.atencao.map((a) => `<div style="margin-top:4px;color:${a.severidade === "alta" ? C.warn : C.text}"><b>Pegadinha (${ROTULO_SEVERIDADE[a.severidade].toLowerCase()}):</b> ${escapeHtml(a.texto)}</div>\n`).join("")}<div style="margin-top:6px"><a href="${link(e)}" style="color:${C.accent};font-weight:600;text-decoration:underline">Ver resumo completo</a></div>
 </td></tr></table>`;
   };
 

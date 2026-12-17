@@ -1,5 +1,5 @@
 import type { Pool } from "pg";
-import type { Resumo } from "./summary";
+import { RESUMO_VERSAO, itensDeHabilitacao, type Resumo } from "./summary-tipos";
 
 export const ETAPAS = [
   { id: "triagem", label: "Triagem", cor: "var(--subtle)" },
@@ -72,8 +72,8 @@ export async function addToPipeline(db: Pool, userId: number, editalId: string, 
 }
 
 export async function seedChecklist(db: Pool, userId: number, editalId: string) {
-  const { rows } = await db.query<{ dados: Resumo }>(`select dados from resumos where edital_id = $1`, [editalId]);
-  const itens = rows[0]?.dados.exigencias_habilitacao ?? [];
+  const { rows } = await db.query<{ dados: Resumo }>(`select dados from resumos where edital_id = $1 and versao >= $2`, [editalId, RESUMO_VERSAO]);
+  const itens = rows[0] ? itensDeHabilitacao(rows[0].dados) : [];
   if (!itens.length) return 0;
   // Only fills an empty checklist, so re-running never duplicates items.
   const res = await db.query(

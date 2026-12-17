@@ -1,6 +1,7 @@
 import type { Pool } from "pg";
 import type { EditalRow } from "./pncp";
-import { gerarResumo, type Resumo } from "./summary";
+import { gerarResumo } from "./summary";
+import { RESUMO_VERSAO, ROTULO_VEREDITO, pegadinhasOrdenadas, type Resumo, type Severidade } from "./summary-tipos";
 
 /**
  * The AI summary inside the 7h e-mail: the three open editais with the nearest deadline that still leaves time to
@@ -31,7 +32,9 @@ export interface BlocoResumo {
   objeto: string;
   prazo: string | null;
   meEpp: string;
-  atencao: string[];
+  veredito: { rotulo: string; motivo: string; nivel: Resumo["veredito"]["nivel"] };
+  /** The two most severe pegadinhas. */
+  atencao: { severidade: Severidade; texto: string }[];
 }
 
 /** Cuts at a whole sentence when one fits, else at a whole word, with "…" only in the second case. */
@@ -66,7 +69,7 @@ const pesoDoPrazo = (evento: string) => {
   return p;
 };
 
-/** What the e-mail shows from a full summary: object, main deadline, ME/EPP, at most two attention points. */
+/** What the e-mail shows from a full summary: verdict, object, main deadline, ME/EPP, the two most severe pegadinhas. */
 export function blocoDoResumo(r: Resumo): BlocoResumo {
   const prazos = r.prazos ?? [];
   const principal = prazos.reduce<(typeof prazos)[number] | undefined>((melhor, p) => (!melhor || pesoDoPrazo(p.evento) > pesoDoPrazo(melhor.evento) ? p : melhor), undefined);
@@ -74,7 +77,10 @@ export function blocoDoResumo(r: Resumo): BlocoResumo {
     objeto: primeiraFrase(r.objeto, 220),
     prazo: principal ? `${curto(principal.evento, 60)}: ${curto(principal.data, 40)}` : null,
     meEpp: r.exclusivo_me_epp ? "reservada ou com cota para ME/EPP" : "ampla concorrência",
-    atencao: (r.pontos_de_atencao ?? []).filter((x) => x.trim()).slice(0, 2).map((x) => curto(x, 170)),
+    veredito: { nivel: r.veredito.nivel, rotulo: ROTULO_VEREDITO[r.veredito.nivel], motivo: curto(r.veredito.motivo, 200) },
+    atencao: pegadinhasOrdenadas(r)
+      .slice(0, 2)
+      .map((p) => ({ severidade: p.severidade, texto: curto(`${p.titulo.replace(/[.\s]+$/, "")}: ${p.por_que_importa}`, 190) })),
   };
 }
 
@@ -102,7 +108,7 @@ type Gerar = typeof gerarResumo;
  * Returns null (never throws) when it cannot be had: cap reached, no PDF, ZIP or too large, Claude down.
  */
 export async function resumoParaEmail(db: Pool, edital: EditalRow, { teto = tetoDiario(), gerar = gerarResumo }: { teto?: number; gerar?: Gerar } = {}): Promise<Resumo | null> {
-  const cached = await db.query<{ dados: Resumo }>(`select dados from resumos where edital_id = $1`, [edital.id]);
+  const cached = await db.query<{ dados: Resumo }>(`select dados from resumos where edital_id = $1 and versao >= $2`, [edital.id, RESUMO_VERSAO]);
   if (cached.rows[0]) return cached.rows[0].dados;
   if (!(await reservarVaga(db, teto))) return null;
   try {
@@ -117,6 +123,9 @@ export async function resumoParaEmail(db: Pool, edital: EditalRow, { teto = teto
 /** Cached summaries for these editais, by id. */
 export async function resumosDoCache(db: Pool, ids: string[]): Promise<Map<string, Resumo>> {
   if (!ids.length) return new Map();
-  const { rows } = await db.query<{ edital_id: string; dados: Resumo }>(`select edital_id, dados from resumos where edital_id = any($1::text[])`, [ids]);
+  const { rows } = await db.query<{ edital_id: string; dados: Resumo }>(`select edital_id, dados from resumos where edital_id = any($1::text[]) and versao >= $2`, [
+    ids,
+    RESUMO_VERSAO,
+  ]);
   return new Map(rows.map((r) => [r.edital_id, r.dados]));
 }
