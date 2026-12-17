@@ -504,6 +504,7 @@ describe("quem ganhou: resumo", () => {
     tipo_contrato: "Contrato (termo inicial)",
     estimado_compra: null,
     tem_edital: false,
+    contratos_da_compra: null,
     ...o,
   });
 
@@ -516,20 +517,22 @@ describe("quem ganhou: resumo", () => {
   it("sums a purchase's lots, ignores empenhos for price, and counts each purchase once per supplier", () => {
     const r = resumir([
       // One purchase in two lots, two suppliers, with an edital estimate of 250: total 200, 20% below.
-      c("a1", { compra_id: "P1", valor_global: 120, estimado_compra: 250 }),
-      c("a2", { compra_id: "P1", valor_global: 80, fornecedor: "F2", fornecedor_ni: "2", estimado_compra: 250 }),
-      c("b", { compra_id: "P2", valor_global: 400, estimado_compra: 500, data_assinatura: "2026-09-01" }),
-      c("c", { compra_id: "P3", valor_global: 900, estimado_compra: 1000 }),
+      c("a1", { compra_id: "P1", valor_global: 120, estimado_compra: 250, contratos_da_compra: 2 }),
+      c("a2", { compra_id: "P1", valor_global: 80, fornecedor: "F2", fornecedor_ni: "2", estimado_compra: 250, contratos_da_compra: 2 }),
+      c("b", { compra_id: "P2", valor_global: 400, estimado_compra: 500, data_assinatura: "2026-09-01", contratos_da_compra: 1 }),
+      c("c", { compra_id: "P3", valor_global: 900, estimado_compra: 1000, contratos_da_compra: 1 }),
+      // One lot of three matched: a price, but not a discount (50 of 500 is not "90% below").
+      c("f", { compra_id: "P5", valor_global: 450, estimado_compra: 500, contratos_da_compra: 3 }),
       // An empenho is a slice: counted as a purchase won, not as a price.
       c("d", { compra_id: "P4", valor_global: 5, tipo_contrato: "Empenho", data_assinatura: "2026-11-01" }),
       // An estimate 100x the contract is a partial or wrong link, left out of the discount.
-      c("e", { valor_global: 10, estimado_compra: 1000 }),
+      c("e", { valor_global: 10, estimado_compra: 1000, contratos_da_compra: 1 }),
     ]);
-    expect(r).toMatchObject({ contratos: 6, compras: 5, desde: "2026-09-01", ultima: "2026-11-01" });
-    expect(r.preco).toEqual({ n: 4, p25: 152.5, mediana: 300, p75: 525 });
+    expect(r).toMatchObject({ contratos: 7, compras: 6, desde: "2026-09-01", ultima: "2026-11-01" });
+    expect(r.preco).toEqual({ n: 5, p25: 200, mediana: 400, p75: 450 });
     expect(r.desconto?.n).toBe(3);
     expect(r.desconto?.mediana).toBeCloseTo(-0.2);
-    expect(r.vencedores[0]).toMatchObject({ ni: "1", compras: 5 });
+    expect(r.vencedores[0]).toMatchObject({ ni: "1", compras: 6 });
     expect(r.vencedores[1]).toMatchObject({ ni: "2", compras: 1, valor: 80 });
     expect(r.lider).toBe(1);
   });

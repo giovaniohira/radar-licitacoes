@@ -12,7 +12,7 @@
 .frases li::before { content: ""; position: absolute; left: 0; top: 0.65em; width: 6px; height: 6px; border-radius: 50%; background: var(--brand); }
 .frases b { font-weight: 600; }
 
-.sub { font-family: var(--mono); font-size: 10.5px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--subtle); margin: 0; }
+.sub { font-family: var(--mono); font-size: 12px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 0; }
 
 .vencedores { list-style: none; padding: 0; margin: 0; border-top: 1px solid var(--line); }
 /* Name on its own line, then the count and the follow button: the same two lines at any width. */
@@ -21,8 +21,13 @@
 .conta { flex: 1; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .seguir { margin: 0 -8px 0 0; }
 .seguir button { height: 28px; padding: 0 8px; }
+@media (pointer: coarse), (max-width: 640px) { .seguir button { height: auto; min-height: 32px; } }
 
-.detalhes summary { cursor: pointer; width: fit-content; font-size: 13px; color: var(--brand-text); min-height: 32px; display: flex; align-items: center; }
+/* display:flex drops the native marker, so the chevron is drawn and turns when open. */
+.detalhes summary { cursor: pointer; width: fit-content; font-size: 13px; color: var(--brand-text); min-height: 32px; display: flex; align-items: center; gap: 8px; list-style: none; }
+.detalhes summary::-webkit-details-marker { display: none; }
+.detalhes summary::before { content: ""; flex: none; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform 0.2s var(--ease); }
+.detalhes[open] summary::before { transform: rotate(45deg); }
 .detalhes summary:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .contratos { list-style: none; padding: 0; margin: 4px 0 0; }
 .contratos li { padding: 10px 0; border-top: 1px solid var(--line); min-width: 0; overflow-wrap: anywhere; }

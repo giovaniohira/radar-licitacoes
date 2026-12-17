@@ -14,6 +14,7 @@ import {
   parecidosNaUf,
   resumir,
   type ContratoParecido,
+  type Parecidos,
   type Resumo,
 } from "@/lib/quemganhou";
 import { seguirForm } from "../../../actions/concorrentes";
@@ -29,9 +30,17 @@ interface Achado {
   contratos: ContratoParecido[];
   /** Hit MAX_PARECIDOS, so the counts are a floor. */
   limitado: boolean;
+  /** The lookup timed out. */
+  esgotado: boolean;
 }
 
-const achado = (cs: ContratoParecido[]): Achado => ({ resumo: resumir(cs), contratos: cs.slice(0, NA_LISTA), limitado: cs.length >= MAX_PARECIDOS });
+// The summary reads the closest MAX_PARECIDOS matches; dates come from all of them, so they hold when the cap is hit.
+const achado = (p: Parecidos): Achado => ({
+  resumo: { ...resumir(p.contratos), desde: p.desde, ultima: p.ultima },
+  contratos: p.contratos.slice(0, NA_LISTA),
+  limitado: p.total > p.contratos.length || p.contratos.length >= MAX_PARECIDOS,
+  esgotado: p.esgotado,
+});
 
 // Two index lookups; on the production database a cold run can take a second, and contracts only change when the 06h
 // ingest runs, so each edital's result is kept for an hour.
@@ -97,7 +106,9 @@ export async function QuemJaGanhou({
         ) : (
           <p className="small muted">
             Pouco histórico para comparar preço e concorrência:{" "}
-            {poucos?.resumo.compras
+            {orgao.esgotado || naUf?.esgotado
+              ? "a busca por compras parecidas demorou demais desta vez."
+              : poucos?.resumo.compras
               ? `achamos só ${poucos.resumo.compras === 1 ? "1 compra parecida" : `${poucos.resumo.compras} compras parecidas`}${poucos === naUf ? ` em outros ${ESFERAS[esfera ?? ""]} de ${uf}` : ""}.`
               : "não achamos compras parecidas deste órgão nem de outros do mesmo estado."}
             {desde && <> Olhamos os contratos publicados no PNCP desde {formatMesAno(desde)}.</>}
@@ -130,7 +141,7 @@ function Insight({ a, escopo, estimado }: { a: Achado; escopo: string; estimado:
       <ul className={s.frases}>
         {r.preco && (
           <li>
-            A maioria fechou entre <b className="num">{formatBRL(r.preco.p25)}</b> e <b className="num">{formatBRL(r.preco.p75)}</b> (mediana{" "}
+            Metade das compras fechou entre <b className="num">{formatBRL(r.preco.p25)}</b> e <b className="num">{formatBRL(r.preco.p75)}</b> (mediana{" "}
             <span className="num">{formatBRL(r.preco.mediana)}</span>).
             {faixa && estimado && (
               <>
@@ -143,7 +154,14 @@ function Insight({ a, escopo, estimado }: { a: Achado; escopo: string; estimado:
         {r.desconto && (
           <li>
             Onde dá para comparar ({r.desconto.n} compras), o contratado ficou{" "}
-            <b className="num">{r.desconto.mediana < 0 ? `${pct(-r.desconto.mediana)} abaixo` : `${pct(r.desconto.mediana)} acima`}</b> do estimado.
+            {Math.round(r.desconto.mediana * 100) === 0 ? (
+              <b>praticamente igual ao estimado</b>
+            ) : (
+              <>
+                <b className="num">{r.desconto.mediana < 0 ? `${pct(-r.desconto.mediana)} abaixo` : `${pct(r.desconto.mediana)} acima`}</b> do estimado
+              </>
+            )}
+            .
           </li>
         )}
         {/* Shares of three or four purchases say nothing: one win each is already "100%". */}
@@ -212,7 +230,7 @@ function Contratos({ a, comOrgao }: { a: Achado; comOrgao: boolean }) {
               {c.tem_edital && c.compra_id && (
                 <>
                   {" "}
-                  · <Link href={editalHref(c.compra_id)}>ver edital</Link>
+                  · <Link href={editalHref(c.compra_id)} aria-label={`Ver edital: ${tituloCurto(frase(c.objeto), 80)}`}>ver edital</Link>
                 </>
               )}
             </p>

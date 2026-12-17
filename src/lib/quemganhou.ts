@@ -73,6 +73,8 @@ export interface ContratoParecido {
   /** valor_estimado of the edital the contract came from, when we hold it. */
   estimado_compra: number | null;
   tem_edital: boolean;
+  /** All contracts of the compra (matched or not), when its edital is ours. */
+  contratos_da_compra: number | null;
 }
 
 /**
@@ -118,15 +120,21 @@ export function tipoDoObjeto(objeto: string): "compra" | "servico" | null {
  */
 const sqlParecidos = (onde: string) => `with q as (select to_tsquery('portuguese', f_unaccent(t)) as tq, n from unnest($2::text[]) with ordinality as u(t, n)),
           m as (
-            select k.*, (select count(*) from q where k.busca @@ q.tq) as acertos
+            select k.id, k.objeto, k.orgao, k.municipio, k.fornecedor, k.fornecedor_ni, k.valor_global, k.data_assinatura,
+                   k.compra_id, k.tipo_contrato, (select count(*) from q where k.busca @@ q.tq) as acertos
             from contratos k
             where ${onde} and k.tipo_pessoa <> 'PF' and k.fornecedor is not null
               and k.busca @@ to_tsquery('portuguese', $3)
-              and ($5 = '' or ($5 = 'compra') = (k.categoria = 'Compras'))
+              -- A contract without categoria is kept either way.
+              and ($5 = '' or k.categoria is null or ($5 = 'compra') = (k.categoria = 'Compras'))
           )
-     select m.id, m.objeto, m.orgao, m.municipio, m.fornecedor, m.fornecedor_ni, m.valor_global::float8 as valor_global,
+     -- Count and dates over every match, not just the rows returned.
+     select count(*) over () as total, min(m.data_assinatura) over ()::text as desde_todos, max(m.data_assinatura) over ()::text as ultima_todos,
+            m.id, m.objeto, m.orgao, m.municipio, m.fornecedor, m.fornecedor_ni, m.valor_global::float8 as valor_global,
             m.data_assinatura::text as data_assinatura, m.compra_id, m.tipo_contrato,
-            e.valor_estimado::float8 as estimado_compra, e.id is not null as tem_edital
+            e.valor_estimado::float8 as estimado_compra, e.id is not null as tem_edital,
+            -- How many contracts the whole compra has, to tell a full match from some lots of it (discount).
+            case when e.id is not null then (select count(*) from contratos c2 where c2.compra_id = m.compra_id)::int end as contratos_da_compra
      from m left join editais e on e.id = m.compra_id
      order by m.acertos desc, m.data_assinatura desc nulls last
      limit $4`;
@@ -159,11 +167,57 @@ export async function buscaDoEdital(db: Pool, objeto: string, excluir = ""): Pro
   return { termos: chaveNaFrente(termos, rows.map((r) => r.f)), tipo };
 }
 
-async function rodar(db: Pool, sql: string, primeiro: string, { termos, tipo }: Busca, extra: string[] = []): Promise<ContratoParecido[]> {
-  if (!termos.length) return [];
-  // Each word goes through the same Portuguese stemming as the index (f_unaccent + 'portuguese'), one tsquery per word.
-  const { rows } = await db.query<ContratoParecido>(sql, [primeiro, termos, prefiltroGin(termos), MAX_PARECIDOS, tipo ?? "", ...extra]);
-  return rows;
+export interface Parecidos {
+  /** The closest MAX_PARECIDOS matches. */
+  contratos: ContratoParecido[];
+  /** Over every match, not just `contratos`. */
+  total: number;
+  desde: string | null;
+  ultima: string | null;
+  /** The lookup ran out of time: nothing to say, but not "nothing found" either. */
+  esgotado: boolean;
+}
+
+/** A lookup slower than this gives up: the page must not wait on one very common pair of words. */
+export const TEMPO_MAXIMO_MS = 1500;
+
+async function rodar(db: Pool, sql: string, primeiro: string, { termos, tipo }: Busca, extra: string[] = []): Promise<Parecidos> {
+  const vazio: Parecidos = { contratos: [], total: 0, desde: null, ultima: null, esgotado: false };
+  if (!termos.length) return vazio;
+  const c = await db.connect();
+  try {
+    await c.query("begin");
+    await c.query(`set local statement_timeout = ${TEMPO_MAXIMO_MS}`);
+    // Each word goes through the same Portuguese stemming as the index (f_unaccent + 'portuguese'), one tsquery per word.
+    const { rows } = await c.query<ContratoParecido & { total: string; desde_todos: string | null; ultima_todos: string | null }>(sql, [
+      primeiro,
+      termos,
+      prefiltroGin(termos),
+      MAX_PARECIDOS,
+      tipo ?? "",
+      ...extra,
+    ]);
+    await c.query("commit");
+    const r = rows[0];
+    return {
+      contratos: rows.map((k) => {
+        const { total, desde_todos, ultima_todos, ...c } = k;
+        void [total, desde_todos, ultima_todos];
+        return c;
+      }),
+      total: r ? Number(r.total) : 0,
+      desde: r?.desde_todos ?? null,
+      ultima: r?.ultima_todos ?? null,
+      esgotado: false,
+    };
+  } catch (e) {
+    await c.query("rollback").catch(() => {});
+    if ((e as { code?: string }).code !== "57014") throw e; // query_canceled
+    console.warn(`quemganhou: lookup over ${TEMPO_MAXIMO_MS}ms for ${termos.join(" ")}`);
+    return { ...vazio, esgotado: true };
+  } finally {
+    c.release();
+  }
 }
 
 export const parecidosDoOrgao = (db: Pool, cnpj: string, busca: Busca) => rodar(db, SQL_DO_ORGAO, cnpj, busca);
@@ -175,8 +229,9 @@ export const parecidosNaUf = (db: Pool, uf: string, esfera: string, excluirCnpj:
 /** Below this many similar purchases a summary is noise: the block says "pouco histórico" instead. */
 export const MINIMO_DE_COMPRAS = 3;
 
-// Empenhos and "Outros" are mostly slices of a bigger purchase (one order against a price register), not its price.
-const SO_PARCELA = new Set(["Empenho", "Outros"]);
+// Empenhos and "Outros" are mostly slices of a bigger purchase (one order against a price register), not its price;
+// comodato, concessão and arrendamento are not a purchase price at all. (PNCP lists amendments apart, not here.)
+const SO_PARCELA = new Set(["Empenho", "Outros", "Comodato", "Concessão", "Arrendamento"]);
 
 /** Linear-interpolated quantile (0..1) of a non-empty list. */
 export const quantil = (xs: number[], p: number) => {
@@ -228,8 +283,10 @@ export function resumir(cs: ContratoParecido[]): Resumo {
     const soma = reais.reduce((a, c) => a + (c.valor_global ?? 0), 0);
     totais.push(soma);
     const est = g[0].estimado_compra;
-    // A sum far off the estimate is a partial or a mismatched link (only some lots signed, a typo); it would skew the median.
-    if (est && est > 0 && soma / est > 0.3 && soma / est < 1.5) descontos.push(soma / est - 1);
+    // Only when every contract of the compra matched and is a real one: some lots alone would look like a discount.
+    // A sum far off the estimate is still a mismatched link (a typo, a cancelled lot); it would skew the median.
+    const inteira = g[0].contratos_da_compra != null && g[0].contratos_da_compra === g.length && reais.length === g.length;
+    if (inteira && est && est > 0 && soma / est > 0.3 && soma / est < 1.5) descontos.push(soma / est - 1);
   }
 
   const porFornecedor = new Map<string, Vencedor & { ids: Set<string> }>();

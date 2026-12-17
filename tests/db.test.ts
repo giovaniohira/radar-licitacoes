@@ -154,16 +154,20 @@ describe.skipIf(!url)("database", () => {
 
       const termos = termosDoObjeto("Contratação de seguro veicular para viatura policial");
       expect(termos).toEqual(["seguro", "veicular", "viatura", "policial"]);
-      const r = await parecidosDoOrgao(db, A, { termos, tipo: null });
+      const p = await parecidosDoOrgao(db, A, { termos, tipo: null });
+      const r = p.contratos;
       const ids = r.map((c) => c.id);
       expect(ids).toHaveLength(11); // 7 + edital + quatro + duas + compra
+      expect(p).toMatchObject({ total: 11, desde: "2026-01-15", ultima: "2026-10-06", esgotado: false });
       expect(ids[0]).toBe("qg-a-quatro"); // shares the most words
       for (const fora of ["qg-a-pf", "qg-a-uma-palavra", "qg-a-sem-chave", "qg-a-outro-assunto", "qg-b1"]) expect(ids).not.toContain(fora);
       expect(r.find((c) => c.id === "qg-a-edital")).toMatchObject({ tem_edital: true, compra_id: editalId });
       expect(r.filter((c) => c.id !== "qg-a-edital").every((c) => !c.tem_edital)).toBe(true);
       // A service edital does not compare with goods contracts, and the other way round.
-      expect((await parecidosDoOrgao(db, A, { termos, tipo: "servico" })).map((c) => c.id)).not.toContain("qg-a-compra");
-      expect((await parecidosDoOrgao(db, A, { termos, tipo: "compra" })).map((c) => c.id)).toEqual(["qg-a-compra"]);
+      expect((await parecidosDoOrgao(db, A, { termos, tipo: "servico" })).contratos.map((c) => c.id)).not.toContain("qg-a-compra");
+      // Contracts without categoria (all the others here) count for both kinds.
+      expect((await parecidosDoOrgao(db, A, { termos, tipo: "compra" })).contratos.map((c) => c.id)).toContain("qg-a-compra");
+      expect((await parecidosDoOrgao(db, A, { termos, tipo: "compra" })).total).toBe(11);
 
       // buscaDoEdital reads the same words (in whatever order pg_stats says) and the kind.
       const b = await buscaDoEdital(db, "Prestação de serviço de seguro veicular para viatura policial");
@@ -171,8 +175,8 @@ describe.skipIf(!url)("database", () => {
       expect(b.tipo).toBe("servico");
 
       // Nothing similar and an empty word list give nothing.
-      expect(await parecidosDoOrgao(db, A, { termos: termosDoObjeto("Reforma de telhado da escola"), tipo: null })).toEqual([]);
-      expect(await parecidosDoOrgao(db, A, { termos: [], tipo: null })).toEqual([]);
+      expect((await parecidosDoOrgao(db, A, { termos: termosDoObjeto("Reforma de telhado da escola"), tipo: null })).contratos).toEqual([]);
+      expect((await parecidosDoOrgao(db, A, { termos: [], tipo: null })).total).toBe(0);
 
       // The oldest publication date is what the empty state tells the visitor.
       await db.query(`insert into contratos (id, orgao_cnpj, orgao, objeto, publicado_em, raw) values ('qg-antigo', $1, 'ORGAO TESTE', 'Contrato antigo', '2020-01-05T12:00:00Z', '{}')`, [A]);
@@ -188,7 +192,7 @@ describe.skipIf(!url)("database", () => {
       await db.query(`update contratos set uf = 'GO', esfera = 'M' where id = 'qg-c-velho'`);
       await db.query(`update contratos set uf = 'SP', esfera = 'M' where id = 'qg-c-outra-uf'`);
       await db.query(`update contratos set uf = 'GO', esfera = 'E' where id = 'qg-c-estadual'`);
-      const naUf = await parecidosNaUf(db, "GO", "M", A, { termos, tipo: null });
+      const naUf = (await parecidosNaUf(db, "GO", "M", A, { termos, tipo: null })).contratos;
       expect(naUf.map((c) => c.id)).toEqual(["qg-b1"]);
       expect(naUf[0]).toMatchObject({ orgao: "ORGAO TESTE" });
     } finally {
