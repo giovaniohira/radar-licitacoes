@@ -3,9 +3,10 @@
 import { useActionState, type ReactNode } from "react";
 import { Icon } from "@/components/icons";
 import { SubmitButton } from "@/components/SubmitButton";
-import type { Resumo } from "@/lib/summary";
+import { ROTULO_SEVERIDADE, ROTULO_VEREDITO, pegadinhasOrdenadas, type Resumo } from "@/lib/summary-tipos";
 import { adicionarAoPipeline } from "../../../actions/pipeline";
 import { resumir, type ResumoState } from "../../../actions/resumo";
+import s from "./ResumoIA.module.css";
 
 function Cabecalho({ sub }: { sub: string }) {
   return (
@@ -15,20 +16,6 @@ function Cabecalho({ sub }: { sub: string }) {
         <h2>O que você precisa saber</h2>
       </div>
       <p>{sub}</p>
-    </div>
-  );
-}
-
-function Pergunta({ p, alerta, children }: { p: string; alerta?: boolean; children: ReactNode }) {
-  return (
-    <div className={`qa${alerta ? " alerta" : ""}`}>
-      <span className="mk" aria-hidden>
-        {alerta ? "!" : "?"}
-      </span>
-      <div>
-        <h3>{p}</h3>
-        {children}
-      </div>
     </div>
   );
 }
@@ -59,47 +46,119 @@ function Decisao({ editalId, primaria }: { editalId: string; primaria: boolean }
   );
 }
 
+const naoConsta = (v: string) => !v.trim() || /^n[aã]o (consta|informado)\b/i.test(v.trim());
+
+const GRUPOS_HABILITACAO: [keyof Resumo["habilitacao"], string][] = [
+  ["juridica", "Jurídica"],
+  ["fiscal_trabalhista", "Fiscal e trabalhista"],
+  ["tecnica", "Técnica"],
+  ["economica", "Econômico-financeira"],
+];
+
 function ResumoView({ r, documento, detalhes, decisao }: { r: Resumo; documento?: string; detalhes: ReactNode; decisao: ReactNode }) {
+  const pegadinhas = pegadinhasOrdenadas(r);
+  const numeros: [string, string][] = [
+    ["Valor estimado", r.valor_estimado],
+    ["Sessão pública", r.sessao_publica],
+    ["Disputa", r.modalidade_disputa],
+    ["Ganha quem", r.criterio_julgamento],
+    ["Prazo de entrega/execução", r.prazo_entrega_execucao],
+    ["Local", r.local_entrega_execucao],
+    ["Pagamento", r.pagamento],
+    ["Garantia", r.garantia],
+    ["ME/EPP", r.participacao_me_epp],
+  ];
+  const habilitacao = GRUPOS_HABILITACAO.filter(([k]) => r.habilitacao[k].length > 0);
   return (
     <section className="card" style={{ overflow: "hidden" }}>
-      <Cabecalho sub="A IA leu o PDF do edital. Confira no original antes de enviar." />
-      <p className="notice info" role="note" style={{ margin: "12px 16px 0" }}>
+      <Cabecalho sub="A IA leu o edital e resumiu o que pesa na decisão. Confira no original antes de enviar a proposta." />
+
+      <div className={`${s.veredito} ${s[r.veredito.nivel]}`}>
+        <span className={s.vereditoRotulo}>{ROTULO_VEREDITO[r.veredito.nivel]}</span>
+        <p>{r.veredito.motivo}</p>
+      </div>
+      <p className={`notice info ${s.aviso}`} role="note">
         <strong>Resumo gerado por IA, pode ter erros.</strong> Confira prazos, valores e exigências no edital oficial antes de decidir. Não é assessoria
         jurídica nem consultoria.
       </p>
-      <Pergunta p="O que estão comprando?">
+
+      <div className={s.bloco}>
+        <h3>O que estão comprando</h3>
         <p>{r.objeto}</p>
-      </Pergunta>
-      <Pergunta p="Posso participar como ME/EPP?">
-        <p>{r.exclusivo_me_epp ? "Sim. Há participação exclusiva ou cota reservada para micro e pequenas empresas." : "Não há cota exclusiva: a disputa é de ampla concorrência."}</p>
-      </Pergunta>
-      <Pergunta p="Tem alguma pegadinha?" alerta={r.pontos_de_atencao.length > 0}>
-        {r.pontos_de_atencao.length ? (
-          <ul>
-            {r.pontos_de_atencao.map((x, i) => (
-              <li key={i}>{x}</li>
-            ))}
-          </ul>
-        ) : (
-          <p>Nenhum ponto de atenção encontrado no edital.</p>
+        {!naoConsta(r.para_quem) && (
+          <p className={s.para}>
+            <b>Serve para:</b> {r.para_quem}
+          </p>
         )}
-      </Pergunta>
+      </div>
+
+      <div className={s.bloco}>
+        <h3>Números e condições</h3>
+        <dl className={s.numeros}>
+          {numeros.map(([rotulo, valor]) => (
+            <div key={rotulo}>
+              <dt>{rotulo}</dt>
+              <dd className={naoConsta(valor) ? s.vazio : undefined}>{naoConsta(valor) ? "Não consta no edital" : valor}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+
+      <div className={s.bloco}>
+        <h3>Tem alguma pegadinha?</h3>
+        {pegadinhas.length ? (
+          <ol className={s.pegadinhas}>
+            {pegadinhas.map((p, i) => (
+              <li key={i} className={s[p.severidade]}>
+                <div className={s.pegTopo}>
+                  <span className={s.sev}>{ROTULO_SEVERIDADE[p.severidade]}</span>
+                  <strong>{p.titulo}</strong>
+                </div>
+                <p>{p.por_que_importa}</p>
+                <p>
+                  <b>O que fazer:</b> {p.o_que_fazer}
+                </p>
+                {!naoConsta(p.referencia) && !/^n[aã]o localizado/i.test(p.referencia) && <p className={s.ref}>Onde está: {p.referencia}</p>}
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p>A IA não encontrou exigências fora do comum neste edital.</p>
+        )}
+      </div>
+
       {r.prazos.length > 0 && (
-        <Pergunta p="Quais são as datas?">
-          <ul>
+        <div className={s.bloco}>
+          <h3>Datas do edital</h3>
+          <ul className={s.datas}>
             {r.prazos.map((p, i) => (
               <li key={i}>
-                <span className="num">{p.data}</span> · {p.evento}
+                <span className="num">{p.data}</span>
+                <span>{p.evento}</span>
               </li>
             ))}
           </ul>
-        </Pergunta>
+        </div>
       )}
-      <Pergunta p="Onde entregar e qual garantia?">
-        <p>
-          {r.local_entrega_execucao}. Garantia: {r.garantia}. Ganha quem: {r.criterio_julgamento}.
-        </p>
-      </Pergunta>
+
+      {habilitacao.length > 0 && (
+        <div className={s.bloco}>
+          <h3>Documentos de habilitação</h3>
+          <div className={s.habilitacao}>
+            {habilitacao.map(([k, rotulo]) => (
+              <div key={k}>
+                <h4>{rotulo}</h4>
+                <ul>
+                  {r.habilitacao[k].map((x, i) => (
+                    <li key={i}>{x}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="ia-foot">
         {decisao}
         {documento && (
@@ -132,7 +191,7 @@ export function ResumoIA({
     return <ResumoView r={state.resumo} documento={state.documento} detalhes={detalhes} decisao={decidir && <Decisao editalId={editalId} primaria />} />;
   return (
     <section className="card" style={{ overflow: "hidden" }}>
-      <Cabecalho sub="A IA lê o PDF do edital e responde: prazos, documentos de habilitação, cota ME/EPP, garantia e as pegadinhas." />
+      <Cabecalho sub="A IA lê o edital e diz se vale olhar, as pegadinhas com o item de onde saíram, os números que importam e a lista de documentos." />
       <div className="ia-foot" style={{ paddingBlock: 16 }}>
         {logado ? (
           <form action={action}>

@@ -2,26 +2,12 @@ import { afterEach, describe, expect, it } from "vitest";
 import { renderDigest, type Alert } from "@/lib/alerts";
 import { blocoDoResumo, escolherParaResumo, tetoDiario } from "@/lib/resumo-email";
 import type { EditalResumo } from "@/lib/search";
-import type { Resumo } from "@/lib/summary";
+import { umResumo } from "./fixtures/resumo";
 
 const AGORA = new Date("2026-11-23T10:00:00Z");
 const emDias = (d: number) => new Date(AGORA.getTime() + d * 86_400_000);
 
-const resumo = (o: Partial<Resumo> = {}): Resumo => ({
-  objeto: "Aquisição de 40 notebooks para a secretaria. Entrega em 30 dias.",
-  valor_estimado: "R$ 200.000,00",
-  prazos: [
-    { evento: "Sessão pública", data: "02/12/2026 10:00" },
-    { evento: "Limite de propostas", data: "02/12/2026 09:00" },
-  ],
-  exigencias_habilitacao: ["Certidão negativa"],
-  exclusivo_me_epp: true,
-  garantia: "não exige",
-  criterio_julgamento: "menor preço",
-  local_entrega_execucao: "Curitiba/PR",
-  pontos_de_atencao: ["Amostra em 3 dias úteis", "Visita técnica obrigatória", "Multa de 10% por atraso"],
-  ...o,
-});
+const resumo = umResumo;
 
 const edital = (id: string, dias: number | null): EditalResumo =>
   ({
@@ -47,12 +33,16 @@ describe("escolherParaResumo", () => {
 });
 
 describe("blocoDoResumo", () => {
-  it("keeps the first sentence, the bid deadline, ME/EPP and two attention points", () => {
+  it("keeps the verdict, the first sentence, the bid deadline, ME/EPP and the two most severe pegadinhas", () => {
     expect(blocoDoResumo(resumo())).toEqual({
       objeto: "Aquisição de 40 notebooks para a secretaria.",
       prazo: "Limite de propostas: 02/12/2026 09:00",
       meEpp: "reservada ou com cota para ME/EPP",
-      atencao: ["Amostra em 3 dias úteis", "Visita técnica obrigatória"],
+      veredito: { nivel: "atencao", rotulo: "Atenção", motivo: "Exige amostra em 3 dias úteis." },
+      atencao: [
+        { severidade: "alta", texto: "Amostra em 3 dias úteis: Sem amostra, desclassifica." },
+        { severidade: "media", texto: "Visita técnica obrigatória: Exige ir até o local." },
+      ],
     });
   });
 
@@ -71,18 +61,18 @@ describe("blocoDoResumo", () => {
   });
 
   it("copes with a thin summary", () => {
-    const b = blocoDoResumo(resumo({ prazos: [], exclusivo_me_epp: false, pontos_de_atencao: [" ", ""] }));
+    const b = blocoDoResumo(resumo({ prazos: [], exclusivo_me_epp: false, pegadinhas: [] }));
     expect(b).toMatchObject({ prazo: null, meEpp: "ampla concorrência", atencao: [] });
     expect(blocoDoResumo(resumo({ prazos: [{ evento: "Sessão pública", data: "01/12/2026" }] })).prazo).toBe("Sessão pública: 01/12/2026");
   });
 
-  it("cuts a long attention point at a whole sentence, or at a whole word", () => {
+  it("cuts a long pegadinha at a whole sentence, or at a whole word", () => {
     const frase1 = "A garantia de proposta é de 1% do valor estimado e deve ser entregue pelo licitante antes da sessão pública.";
     const longa = `${frase1} ${"Detalhe adicional sem fim ".repeat(8)}`;
-    expect(blocoDoResumo(resumo({ pontos_de_atencao: [longa] })).atencao[0]).toBe(frase1);
-    const cortado = blocoDoResumo(resumo({ pontos_de_atencao: ["palavra ".repeat(40)] })).atencao[0];
+    expect(blocoDoResumo(resumo({ pegadinhas: [{ severidade: "media" as const, titulo: "T", por_que_importa: longa, referencia: "x", o_que_fazer: "y" }] })).atencao[0].texto).toBe(`T: ${frase1}`);
+    const cortado = blocoDoResumo(resumo({ pegadinhas: [{ severidade: "media" as const, titulo: "T", por_que_importa: "palavra ".repeat(40), referencia: "x", o_que_fazer: "y" }] })).atencao[0].texto;
     expect(cortado.endsWith("palavra…")).toBe(true);
-    expect(cortado.length).toBeLessThanOrEqual(170);
+    expect(cortado.length).toBeLessThanOrEqual(190);
   });
 });
 
@@ -117,7 +107,9 @@ describe("renderDigest with summaries", () => {
     const { text } = renderDigest("https://x.test", grupos, AGORA, resumos);
     expect(text).toContain("Resumo por IA (confira no edital): Aquisição de 40 notebooks para a secretaria.");
     expect(text).toContain("Prazo no edital: Limite de propostas: 02/12/2026 09:00");
-    expect(text).toContain("Atenção: Amostra em 3 dias úteis");
+    expect(text).toContain("Veredito: Atenção. Exige amostra em 3 dias úteis.");
+    expect(text).toContain("Pegadinha (alta): Amostra em 3 dias úteis: Sem amostra, desclassifica.");
+    expect(text).not.toContain("Multa de 10%"); // only the two most severe
     expect(text).toContain("Ver resumo completo: https://x.test/edital/e1");
   });
 

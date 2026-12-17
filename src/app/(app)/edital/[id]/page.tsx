@@ -14,7 +14,7 @@ import { cardDetalhe, type Etapa } from "@/lib/pipeline";
 import { siteUrl, trilha } from "@/lib/schema";
 import { metadados, tituloEdital } from "@/lib/seo";
 import { currentUser } from "@/lib/session";
-import type { Resumo } from "@/lib/summary";
+import { RESUMO_VERSAO, lerResumo } from "@/lib/summary-tipos";
 import { mudarEtapa, removerDoPipeline } from "../../../actions/pipeline";
 import { Checklist, Notas } from "./Disputa";
 import { QuemJaGanhou } from "./QuemGanhou";
@@ -251,10 +251,12 @@ async function Edital({ params }: PageProps<"/edital/[id]">) {
   const e = await getEdital(id);
   if (!e) notFound();
   const user = await currentUser();
-  const [[p], [resumo]] = await Promise.all([
+  const [[p], [linhaResumo]] = await Promise.all([
     user ? query<{ etapa: Etapa; valor_proposta: number | null }>(`select etapa, valor_proposta::float8 as valor_proposta from pipeline where user_id = $1 and edital_id = $2`, [user.id, e.id]) : Promise.resolve([]),
-    query<{ dados: Resumo; documento: string }>(`select dados, documento from resumos where edital_id = $1`, [e.id]),
+    query<{ dados: unknown; documento: string }>(`select dados, documento from resumos where edital_id = $1 and versao >= $2`, [e.id, RESUMO_VERSAO]),
   ]);
+  const dadosResumo = linhaResumo && lerResumo(linhaResumo.dados);
+  const resumo = dadosResumo ? { dados: dadosResumo, documento: linhaResumo.documento } : undefined;
   const det = user && p ? await cardDetalhe(pool(), user.id, e.id) : null;
   const faltam = det ? det.checklist.filter((c) => !c.feito).length : 0;
 
