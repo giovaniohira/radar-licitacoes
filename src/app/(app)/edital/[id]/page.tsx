@@ -384,8 +384,8 @@ async function Edital({ params }: PageProps<"/edital/[id]">) {
         </div>
       </section>
 
-      <Suspense fallback={<section className="card card-pad" style={{ minHeight: 96 }}><p className="small muted">Buscando contratos parecidos deste órgão…</p></section>}>
-        <QuemJaGanhou cnpj={e.cnpj} objeto={e.objeto} excluir={`${e.orgao} ${e.municipio ?? ""} ${e.unidade ?? ""}`} uf={e.uf} esfera={e.esfera} />
+      <Suspense fallback={<section className="card card-pad" style={{ minHeight: 96 }}><p className="small muted">Buscando compras parecidas…</p></section>}>
+        <QuemJaGanhou cnpj={e.cnpj} objeto={e.objeto} excluir={`${e.orgao} ${e.municipio ?? ""} ${e.unidade ?? ""}`} uf={e.uf} esfera={e.esfera} estimado={e.valor_estimado == null ? null : Number(e.valor_estimado)} />
       </Suspense>
 
       <div className="cols">
