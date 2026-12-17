@@ -132,12 +132,14 @@ describe.skipIf(!url)("database", () => {
 
     // Without a keyword /mercado reads the daily snapshot, which matches the live figures.
     expect(await resumoMercadoVelho(db)).toBe(true);
-    await atualizarResumoMercado(db, 1);
+    expect(await atualizarResumoMercado(db, undefined, 1)).toBe(112);
     expect(await resumoMercadoVelho(db)).toBe(false);
     expect(await analisarMercado(db, { dias: 30 })).toEqual(m);
     await db.query(`update mercado_resumo set dados = '{"x": 1}' where uf = '' and dias = 30`);
     expect(await analisarMercado(db, { dias: 30 })).toEqual({ x: 1 });
     expect(await analisarMercado(db, { dias: 30, q: "x" })).not.toEqual({ x: 1 });
+    expect(await analisarMercado(db, { dias: 30, uf: "xx" })).toEqual({ x: 1 }); // invalid uf reads as Brasil, like the live query
+    await db.query(`delete from mercado_resumo`);
     const rows = await contratosRecentes(db, { orgao: recent[0].orgaoEntidade.cnpj, dias: 30 });
     expect(rows.every((r) => r.orgao_cnpj === recent[0].orgaoEntidade.cnpj)).toBe(true);
   });

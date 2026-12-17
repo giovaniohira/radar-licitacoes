@@ -16,6 +16,7 @@ function brHour(now = new Date()) {
 }
 
 let running = false;
+let atualizandoMercado = false;
 let lastSlot = "";
 
 async function step(nome: string, fn: () => Promise<string>) {
@@ -60,9 +61,13 @@ async function tick() {
         return `${r.resumidos} novos de ${r.escolhidos} editais`;
       });
     }
-    // Last in the slot: the /mercado snapshot reads the contracts ingested above. Also catches up after a failed run or a deploy.
-    if (hour === CONTRATOS_HOUR || (await resumoMercadoVelho(pool()))) {
-      await step("resumo do mercado", async () => `${await atualizarResumoMercado(pool())} visões`);
+    // After the ingest above, in the background: 112 paced views take a while and must not hold up the 07h digest
+    // or the next ingest. Also catches up after a failed run or a deploy.
+    if (!atualizandoMercado && (hour === CONTRATOS_HOUR || (await resumoMercadoVelho(pool())))) {
+      atualizandoMercado = true;
+      void step("resumo do mercado", async () => `${await atualizarResumoMercado(pool(), (m) => console.error(m))} visões`).finally(() => {
+        atualizandoMercado = false;
+      });
     }
     if (hour === DIGEST_HOUR) await step("digests", async () => `${await sendDigests(pool(), appUrl)} e-mails`);
   } finally {

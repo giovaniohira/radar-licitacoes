@@ -134,34 +134,41 @@ export async function analisarMercado(db: Pool, f: MercadoFiltro): Promise<Anali
   if (!f.q && !f.orgao && !f.fornecedor) {
     const { rows } = await db.query<{ dados: Analise }>(
       `select dados from mercado_resumo where uf = $1 and dias = $2 and gerado_em > now() - interval '30 hours'`,
-      [f.uf ?? "", f.dias ?? 90],
+      [f.uf && /^[A-Z]{2}$/.test(f.uf) ? f.uf : "", f.dias ?? 90], // whereContratos reads an invalid uf as Brasil too
     );
     if (rows[0]) return rows[0].dados;
   }
   return analisar(db, f);
 }
 
-/** True when the snapshot is missing or older than a day: the 06h run failed, or this is a fresh database. */
+/** True when no view was refreshed in a day: the 06h run failed, or this is a fresh database. */
 export async function resumoMercadoVelho(db: Pool) {
-  const { rows } = await db.query(`select 1 from mercado_resumo having coalesce(min(gerado_em), '-infinity') < now() - interval '24 hours'`);
+  const { rows } = await db.query(`select 1 from mercado_resumo having coalesce(max(gerado_em), '-infinity') < now() - interval '24 hours'`);
   return rows.length > 0;
 }
 
 /** Refreshes every snapshot. `ritmo` caps the share of time spent querying (Hostinger flags sustained CPU). */
-export async function atualizarResumoMercado(db: Pool, ritmo = 0.25) {
+export async function atualizarResumoMercado(db: Pool, log: (m: string) => void = () => {}, ritmo = 0.25) {
+  let feitas = 0;
   for (const dias of PERIODOS) {
     for (const uf of ["", ...UFS]) {
       const t0 = Date.now();
-      const dados = await analisar(db, { uf, dias });
-      await db.query(
-        `insert into mercado_resumo (uf, dias, dados) values ($1, $2, $3)
-         on conflict (uf, dias) do update set dados = excluded.dados, gerado_em = now()`,
-        [uf, dias, JSON.stringify(dados)],
-      );
+      try {
+        const dados = await analisar(db, { uf, dias });
+        await db.query(
+          `insert into mercado_resumo (uf, dias, dados) values ($1, $2, $3)
+           on conflict (uf, dias) do update set dados = excluded.dados, gerado_em = now()`,
+          [uf, dias, JSON.stringify(dados)],
+        );
+        feitas++;
+      } catch (err) {
+        // One failing view keeps its previous snapshot (or the live fallback) and must not stop the others.
+        log(`resumo do mercado ${uf || "BR"}/${dias}: ${err}`);
+      }
       await sleep(pausaParaRitmo(Date.now() - t0, ritmo));
     }
   }
-  return PERIODOS.length * (UFS.length + 1);
+  return feitas;
 }
 
 export interface ContratoLinha {
