@@ -2,7 +2,7 @@ import { connection } from "next/server";
 import { siteUrl } from "@/lib/site";
 import { ARQUIVOS, LISTAS, urlset, type Arquivo } from "@/lib/sitemap";
 
-// /sitemaps/paginas.xml, editais.xml, orgaos.xml, fornecedores.xml
+// /sitemaps/paginas.xml, licitacoes.xml, editais.xml, orgaos.xml, fornecedores.xml
 export async function GET(_req: Request, ctx: RouteContext<"/sitemaps/[arquivo]">) {
   await connection();
   const nome = (await ctx.params).arquivo.replace(/\.xml$/, "") as Arquivo;

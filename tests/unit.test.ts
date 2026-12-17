@@ -33,7 +33,10 @@ import { llmsTxt } from "@/lib/llms";
 import { ARQUIVOS, MAX_URLS, indice, maisRecente, urlset } from "@/lib/sitemap";
 import { FILTRADAS, PRIVADAS, ROBOS_IA_BUSCA, ROBOS_IA_TREINO, robotsFor } from "@/lib/robots";
 import nextConfig from "../next.config";
-import { tituloEdital } from "@/lib/seo";
+import { metadados, tituloEdital } from "@/lib/seo";
+import { BRASIL, LUGARES, SETORES_PUBLICOS, abertasEm, caminho, lugarDaUf, lugarDoSlug, panoramaIndexavel, setorDoSlug } from "@/lib/licitacoes";
+import { artigo, paginaDeDados } from "@/lib/schema";
+import { GUIAS } from "@/lib/guias";
 import { buildSearch, toWebsearch, type EditalResumo } from "@/lib/search";
 
 const KEY = "k".repeat(40);
@@ -469,6 +472,90 @@ describe("indexing thresholds", () => {
   });
 });
 
+describe("licitações por estado e setor", () => {
+  it("resolves lowercase state slugs and brasil, and nothing else", () => {
+    expect(lugarDoSlug("sc")).toMatchObject({ uf: "SC", nome: "Santa Catarina", em: "em Santa Catarina" });
+    expect(lugarDoSlug("brasil")).toBe(BRASIL);
+    expect(lugarDoSlug("SC")).toBeNull();
+    expect(lugarDoSlug("xx")).toBeNull();
+    expect(LUGARES).toHaveLength(27);
+  });
+
+  it("uses the right preposition for each state", () => {
+    expect(lugarDaUf("BA").em).toBe("na Bahia");
+    expect(lugarDaUf("RJ").em).toBe("no Rio de Janeiro");
+    expect(lugarDaUf("SP").em).toBe("em São Paulo");
+    expect(LUGARES.every((l) => /^(em|no|na) \S/.test(l.em))).toBe(true);
+  });
+
+  it("gives every sector a unique ascii slug that resolves back", () => {
+    const slugs = SETORES_PUBLICOS.map((x) => x.slug);
+    expect(new Set(slugs).size).toBe(slugs.length);
+    for (const x of SETORES_PUBLICOS) {
+      expect(x.slug).toMatch(/^[a-z]+(-[a-z]+)*$/);
+      expect(setorDoSlug(x.slug)).toBe(x);
+    }
+    expect(setorDoSlug("alimentos")).toBeNull();
+  });
+
+  it("builds one path per page", () => {
+    const sc = lugarDaUf("SC");
+    const al = setorDoSlug("alimentacao-e-merenda")!;
+    expect(caminho(null)).toBe("/licitacoes");
+    expect(caminho(BRASIL)).toBe("/licitacoes");
+    expect(caminho(sc)).toBe("/licitacoes/sc");
+    expect(caminho(sc, al)).toBe("/licitacoes/sc/alimentacao-e-merenda");
+    expect(caminho(BRASIL, al)).toBe("/licitacoes/brasil/alimentacao-e-merenda");
+  });
+
+  it("indexes a page only above its threshold", () => {
+    expect(panoramaIndexavel(10, false)).toBe(true);
+    expect(panoramaIndexavel(9, false)).toBe(false);
+    expect(panoramaIndexavel(5, true)).toBe(true);
+    expect(panoramaIndexavel(4, true)).toBe(false);
+  });
+
+  it("sums open editais from the cached counts", () => {
+    const cs = [
+      { uf: "SC", total: 100, setores: { alimentos: 7 } },
+      { uf: "PR", total: 50, setores: { alimentos: 2 } },
+    ];
+    expect(abertasEm(cs, "SC", null)).toBe(100);
+    expect(abertasEm(cs, "SC", "alimentos")).toBe(7);
+    expect(abertasEm(cs, null, "alimentos")).toBe(9);
+    expect(abertasEm(cs, null, null)).toBe(150);
+    expect(abertasEm(cs, "RR", null)).toBe(0);
+  });
+});
+
+describe("page metadata and guides", () => {
+  it("keeps locale, site name and the default share image when a page sets its own title", () => {
+    const m = metadados("T", "D", "/x");
+    expect(m.alternates?.canonical).toBe("/x");
+    expect(m.openGraph).toMatchObject({ locale: "pt_BR", siteName: "Vencedital", title: "T", images: [{ url: "/opengraph-image" }] });
+    expect(metadados("T", "D", "/x", true).openGraph).not.toHaveProperty("images");
+  });
+
+  it("emits dated, valid JSON-LD for data pages and guides", () => {
+    const faq = [{ q: "P?", a: "R." }];
+    const d = paginaDeDados("https://e.com", { path: "/licitacoes/sc", nome: "N", descricao: "D", modificado: "2026-12-17T00:00:00Z", trilha: [{ nome: "Licitações", path: "/licitacoes" }], faq });
+    const tipos = (d["@graph"] as { "@type": string }[]).map((x) => x["@type"]);
+    expect(tipos).toEqual(["WebPage", "BreadcrumbList", "FAQPage"]);
+    const g = GUIAS[0];
+    const a = artigo("https://e.com", { path: `/guia/${g.slug}`, titulo: g.titulo, descricao: g.descricao, publicado: g.publicado, modificado: g.modificado, trilha: [] });
+    expect(JSON.parse(serializar(a))["@graph"][1]).toMatchObject({ "@type": "Article", datePublished: g.publicado, dateModified: g.modificado });
+  });
+
+  it("dates every guide and keeps slugs unique", () => {
+    expect(new Set(GUIAS.map((g) => g.slug)).size).toBe(GUIAS.length);
+    for (const g of GUIAS) {
+      expect(g.publicado).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(g.modificado >= g.publicado).toBe(true);
+      expect(g.descricao.length).toBeLessThanOrEqual(170);
+    }
+  });
+});
+
 describe("llms.txt", () => {
   const n = { abertas: 1234, contratos: 56789, de: "2026-07-23", ate: "2026-11-21", em: "22/11/2026" };
 
@@ -480,6 +567,8 @@ describe("llms.txt", () => {
     expect(t).toContain("assinados entre 23/07/2026 e 21/11/2026");
     expect(t).toContain("OHIRA TECNOLOGIA LTDA");
     expect(t).not.toMatch(/undefined|null|NaN/);
+    expect(t).toContain("https://exemplo.com.br/licitacoes/sc/alimentacao-e-merenda");
+    expect(t).toContain("https://exemplo.com.br/guia/pncp-o-que-e");
   });
 });
 

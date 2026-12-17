@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { metadados } from "@/lib/seo";
 import Form from "next/form";
 import Link from "next/link";
 import { connection } from "next/server";
@@ -17,11 +18,7 @@ import { salvarBusca } from "../../actions/alertas";
 
 // Static on purpose: metadata that reads searchParams is dynamic and streams into the <body>, out of the <head> of any
 // crawler Next does not know. Filtered URLs share this canonical, and robots.txt keeps crawlers off "/buscar?".
-export const metadata: Metadata = {
-  title: "Licitações abertas no PNCP, com busca por estado e prazo",
-  description: "Editais abertos no PNCP, de órgãos federais, estaduais e municipais. Filtre por palavra, estado, modalidade, valor e prazo da proposta.",
-  alternates: { canonical: "/buscar" },
-};
+export const metadata: Metadata = metadados("Licitações abertas no PNCP, com busca por estado e prazo", "Editais abertos no PNCP, de órgãos federais, estaduais e municipais. Filtre por palavra, estado, modalidade, valor e prazo da proposta.", "/buscar");
 
 const POR_PAGINA = 25;
 const MODALIDADES_BUSCA = Object.entries(MODALIDADES).filter(([id]) => id !== "9");

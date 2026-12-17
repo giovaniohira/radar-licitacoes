@@ -12,7 +12,7 @@ import { formatBRL, formatCNPJ, formatData, frase, local, nome, prazo, prazoTom,
 import { fetchArquivos, pncpUrl, type EditalRow } from "@/lib/pncp";
 import { cardDetalhe, type Etapa } from "@/lib/pipeline";
 import { siteUrl, trilha } from "@/lib/schema";
-import { tituloEdital } from "@/lib/seo";
+import { metadados, tituloEdital } from "@/lib/seo";
 import { currentUser } from "@/lib/session";
 import type { Resumo } from "@/lib/summary";
 import { mudarEtapa, removerDoPipeline } from "../../../actions/pipeline";
@@ -30,15 +30,16 @@ export async function generateMetadata({ params }: PageProps<"/edital/[id]">): P
   const e = await getEdital(id);
   // A real 404 for crawlers that get the metadata before the body (see htmlLimitedBots); the page body keeps its own notFound().
   if (!e) notFound();
-  // What is bought and where: the same object text is repeated across buyers, the place is what tells the pages apart.
-  const lugar = local(e.municipio, e.uf) || nome(e.orgao);
-  const title = `${tituloEdital(e.objeto, 60)} · ${lugar}`;
+  // What is bought, by whom and where: the same object text is repeated across buyers, the buyer and state tell the pages apart.
+  const title = `${tituloEdital(e.objeto, 55)} · ${tituloCurto(nome(e.orgao), 35)}${e.uf ? ` (${e.uf})` : ""}`;
+  const lugar = local(e.municipio, e.uf);
   const description = [
-    `${nome(e.orgao)}${e.uf ? `, ${e.uf}` : ""}`,
+    `Licitação de ${nome(e.orgao)}${lugar ? `, ${lugar}` : ""}${e.modalidade ? ` (${e.modalidade})` : ""}`,
     `Valor estimado: ${formatBRL(e.valor_estimado)}`,
     `Propostas até ${formatData(e.encerramento)}`,
-  ].join(". ");
-  return { title, description, alternates: { canonical: editalHref(id) }, openGraph: { title, description } };
+    "Veja o edital, os prazos e o resumo por IA",
+  ].join(". ") + ".";
+  return metadados(title, description, editalHref(id), true);
 }
 
 const TZ = "America/Sao_Paulo";

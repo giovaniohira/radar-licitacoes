@@ -14,6 +14,9 @@ export const LIMIARES = {
   /** A fornecedor needs this many contracts, spread across at least this many buyers. */
   fornecedorContratos: 10,
   fornecedorOrgaos: 3,
+  /** /licitacoes/{uf}: open editais in the state. /licitacoes/{uf|brasil}/{setor}: open editais of the sector there. */
+  panoramaUf: 10,
+  panoramaSetor: 5,
 } as const;
 
 export function orgaoIndexavel(contratos: number, editaisAbertos: number): boolean {

@@ -1,12 +1,9 @@
 import type { Metadata } from "next";
+import { metadados } from "@/lib/seo";
 import Link from "next/link";
 import { DIAS_TESTE, DOCUMENTOS, EMPRESA, PRECO_ANUAL, PRECO_MENSAL, quemSomos } from "@/lib/empresa";
 
-export const metadata: Metadata = {
-  title: "Termos de Uso",
-  description: "As regras de uso do Vencedital: o serviço, o teste grátis, preço, cancelamento, responsabilidades e seus dados.",
-  alternates: { canonical: "/termos" },
-};
+export const metadata: Metadata = metadados("Termos de Uso", "As regras de uso do Vencedital: o serviço, o teste grátis, preço, cancelamento, responsabilidades e seus dados.", "/termos");
 
 // Text: docs/empresa/termos-de-uso.md (launch version). Company fields come from lib/empresa and are left out while unknown.
 export default function Termos() {

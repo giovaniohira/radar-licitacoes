@@ -1,5 +1,6 @@
 import { Suspense, cache } from "react";
 import type { Metadata } from "next";
+import { metadados } from "@/lib/seo";
 import Link from "next/link";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
@@ -20,10 +21,10 @@ export async function generateMetadata({ params }: PageProps<"/orgao/[cnpj]">): 
   const info = await getOrgao(cnpj);
   // A real 404 for crawlers that get the metadata before the body (see htmlLimitedBots); the page body keeps its own notFound().
   if (!info) notFound();
-  const title = nome(info.nome);
-  const description = `Editais abertos, contratos dos últimos 12 meses e fornecedores que mais vendem para ${title} (${local(info.municipio, info.uf) || "Brasil"}).`;
+  const title = `${nome(info.nome)}${info.uf ? ` (${info.uf})` : ""}: licitações e fornecedores`;
+  const description = `Editais abertos, contratos dos últimos 12 meses e fornecedores que mais vendem para ${nome(info.nome)} (${local(info.municipio, info.uf) || "Brasil"}).`;
   const fina = !(await orgaoPublicavel(pool(), cnpj));
-  return { title, description, alternates: { canonical: `/orgao/${cnpj}` }, openGraph: { title, description }, ...(fina && FINA) };
+  return { ...metadados(title, description, `/orgao/${cnpj}`), ...(fina && FINA) };
 }
 
 const ESFERA: Record<string, string> = { M: "Municipal", E: "Estadual", F: "Federal", D: "Distrital" };

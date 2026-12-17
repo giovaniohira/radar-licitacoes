@@ -11,7 +11,7 @@ const serif = Newsreader({ variable: "--font-serif", subsets: ["latin"], style: 
 // The "vencedital" wordmark only.
 const display = Space_Grotesk({ variable: "--font-display", subsets: ["latin"] });
 
-const title = "Vencedital — alerta diário de licitações do PNCP, com o edital lido por IA";
+const title = "Vencedital: alertas de licitações do PNCP com resumo por IA";
 const description =
   "Todo dia às 7h, as licitações novas do seu ramo no seu e-mail. A IA resume o edital: prazos, documentos, cota ME/EPP e riscos. 14 dias grátis.";
 

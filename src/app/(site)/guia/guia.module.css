@@ -1,0 +1,38 @@
+/* Guides: a reading column. Global tokens only. */
+.topo { padding-block: clamp(40px, 6vw, 72px) clamp(36px, 5vw, 56px); }
+.crumbs { display: flex; flex-wrap: wrap; gap: 6px; font-size: 13px; color: var(--on-ink-subtle); margin-bottom: 24px; }
+.h1 { margin-top: 18px; font-size: clamp(34px, 4.6vw, 58px); max-width: 24ch; }
+.lead { margin-top: 22px; max-width: 62ch; font-size: 18px; line-height: 1.6; color: var(--on-ink-muted); }
+.datas { margin-top: 20px; font-size: 13px; color: var(--on-ink-subtle); }
+
+.grade { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 48px clamp(32px, 5vw, 80px); padding-block: clamp(40px, 5vw, 72px) clamp(56px, 7vw, 96px); }
+@media (max-width: 960px) { .grade { grid-template-columns: minmax(0, 1fr); } }
+
+.texto { max-width: 720px; display: flex; flex-direction: column; gap: 14px; font-size: 16px; line-height: 1.7; color: var(--text-2); }
+.texto h2 { margin-top: 28px; font-family: var(--serif); font-size: clamp(24px, 2.4vw, 30px); font-weight: 400; letter-spacing: -0.02em; line-height: 1.2; color: var(--text); }
+.texto h3 { margin-top: 12px; font-size: 16px; color: var(--text); }
+.texto ul, .texto ol { margin: 0; padding-left: 22px; display: grid; gap: 8px; }
+.texto strong { color: var(--text); font-weight: 600; }
+.resposta { padding: 16px 18px; background: var(--brand-soft); border-radius: var(--r-card); box-shadow: inset 3px 0 0 var(--brand); color: var(--text); }
+.tabela { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 1.5; }
+.tabela th, .tabela td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.tabela th { font-weight: 600; color: var(--text); background: var(--surface-2); }
+.rolar { overflow-x: auto; }
+.fontes { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--border); font-size: 13px; color: var(--subtle); }
+.fontes ul { padding-left: 18px; }
+
+.lado { display: flex; flex-direction: column; gap: 20px; align-self: start; position: sticky; top: 96px; }
+@media (max-width: 960px) { .lado { position: static; } }
+.caixa { padding: 20px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-card); display: flex; flex-direction: column; gap: 10px; font-size: 14px; }
+.caixa b { font-size: 15px; }
+.caixa a { color: var(--text); }
+.caixa a:hover { color: var(--brand-text); }
+.atual { color: var(--subtle) !important; pointer-events: none; }
+.cta { background: var(--ink); color: var(--on-dark); border-color: var(--ink); }
+.cta p { color: var(--on-ink-muted); }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; padding-block: clamp(40px, 5vw, 72px); }
+.card { display: flex; flex-direction: column; gap: 10px; padding: 22px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-card); color: var(--text); }
+.card:hover { border-color: var(--brand); text-decoration: none; color: var(--text); }
+.card b { font-family: var(--serif); font-size: 22px; font-weight: 400; letter-spacing: -0.01em; line-height: 1.2; }
+.card span { font-size: 14px; color: var(--muted); }

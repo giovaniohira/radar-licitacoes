@@ -1,13 +1,15 @@
 import { cacheLife } from "next/cache";
 import { query } from "./db";
 import { LIMIARES } from "./indexacao";
+import { BRASIL, LUGARES, SETORES_PUBLICOS, abertasEm, caminho, contagens, panoramaIndexavel } from "./licitacoes";
+import { GUIAS } from "./guias";
 
 export type Entrada = { path: string; lastmod?: Date | string | null };
 
 /** Protocol limit per file is 50,000 URLs or 50 MB; stay under it with room. */
 export const MAX_URLS = 45000;
 
-export const ARQUIVOS = ["paginas", "editais", "orgaos", "fornecedores"] as const;
+export const ARQUIVOS = ["paginas", "licitacoes", "editais", "orgaos", "fornecedores"] as const;
 export type Arquivo = (typeof ARQUIVOS)[number];
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
@@ -50,7 +52,30 @@ export async function paginas(): Promise<Entrada[]> {
   cacheLife("hours");
   const m = await ultimaIngestao();
   // /termos and /privacidade carry no lastmod: nothing in the data says when they last changed.
-  return [{ path: "", lastmod: m }, { path: "/buscar", lastmod: m }, { path: "/mercado", lastmod: m }, { path: "/privacidade" }, { path: "/termos" }];
+  return [
+    { path: "", lastmod: m },
+    { path: "/buscar", lastmod: m },
+    { path: "/mercado", lastmod: m },
+    { path: "/guia" },
+    ...GUIAS.map((g) => ({ path: `/guia/${g.slug}`, lastmod: g.modificado })),
+    { path: "/privacidade" },
+    { path: "/termos" },
+  ];
+}
+
+/** /licitacoes pages above the thresholds, from the same cached counts the pages use for their robots tag. */
+export async function licitacoes(): Promise<Entrada[]> {
+  "use cache";
+  cacheLife("hours");
+  const [m, cs] = await Promise.all([ultimaIngestao(), contagens()]);
+  const out: Entrada[] = [{ path: "/licitacoes", lastmod: m }];
+  for (const s of SETORES_PUBLICOS) if (panoramaIndexavel(abertasEm(cs, null, s.id), true)) out.push({ path: caminho(BRASIL, s), lastmod: m });
+  for (const l of LUGARES) {
+    if (!panoramaIndexavel(abertasEm(cs, l.uf, null), false)) continue;
+    out.push({ path: caminho(l), lastmod: m });
+    for (const s of SETORES_PUBLICOS) if (panoramaIndexavel(abertasEm(cs, l.uf, s.id), true)) out.push({ path: caminho(l, s), lastmod: m });
+  }
+  return out;
 }
 
 export async function editais(): Promise<Entrada[]> {
@@ -97,7 +122,7 @@ export async function fornecedores(): Promise<Entrada[]> {
   return rows.map((r) => ({ path: `/fornecedor/${r.ni}`, lastmod: r.m }));
 }
 
-export const LISTAS: Record<Arquivo, () => Promise<Entrada[]>> = { paginas, editais, orgaos, fornecedores };
+export const LISTAS: Record<Arquivo, () => Promise<Entrada[]>> = { paginas, licitacoes, editais, orgaos, fornecedores };
 
 /** Newest lastmod of a list, for the index entry. */
 export function maisRecente(entradas: Entrada[]): Date | null {
