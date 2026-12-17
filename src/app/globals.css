@@ -195,7 +195,7 @@ select.input { padding: 0 8px; }
 .kpi .hint { font-size: 12px; color: var(--subtle); margin-top: 2px; }
 
 /* Brand-soft banner: "Próximo passo", "Gostou dessa busca?", "Em resumo". */
-.guide { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; padding: 14px 16px; border-radius: var(--r-card); background: var(--brand-soft); box-shadow: inset 2px 0 0 var(--brand); }
+.guide { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; padding: 14px 16px; border-radius: var(--r-card); background: var(--brand-soft) }
 .guide > svg { flex: none; color: var(--brand-text); }
 .guide .body { flex: 1 1 320px; min-width: 0; }
 .guide .k { font-family: var(--mono); font-size: 10.5px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--brand-text); }
@@ -249,7 +249,7 @@ table.table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .nav-item svg { flex: none; opacity: 0.8; }
 .nav-item:hover { background: rgb(255 255 255 / 0.05); color: var(--on-dark); text-decoration: none; }
 /* Active item: lifted surface plus a 2px orange rule on the left edge. */
-.nav-item[aria-current="page"] { background: rgb(255 255 255 / 0.08); color: var(--on-dark); font-weight: 550; box-shadow: inset 2px 0 0 var(--brand); }
+.nav-item[aria-current="page"] { background: rgb(255 255 255 / 0.08); color: var(--on-dark); font-weight: 550 }
 .nav-item[aria-current="page"] svg { opacity: 1; color: var(--brand); }
 .sidebar .foot { margin-top: auto; border-top: 1px solid var(--ink-line); padding-top: 14px; }
 .sidebar .btn-ghost { color: var(--on-ink-subtle); }
@@ -841,7 +841,7 @@ table.table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .cnpj .st.busy::before { content: ""; width: 14px; height: 14px; border: 2px solid var(--brand); border-right-color: transparent; border-radius: 50%; animation: spin 0.6s linear infinite; }
 
 /* The company found for the CNPJ, to confirm. Orange rule on the left, what we'll pre-fill underneath. */
-.empresa { display: flex; flex-direction: column; gap: 14px; padding: 20px 22px; background: var(--surface); border: 1px solid var(--border); box-shadow: inset 2px 0 0 var(--brand); }
+.empresa { display: flex; flex-direction: column; gap: 14px; padding: 20px 22px; background: var(--surface); border: 1px solid var(--border) }
 .empresa .nome { font-family: var(--serif); font-size: 26px; font-weight: 400; letter-spacing: -0.015em; line-height: 1.15; }
 .empresa .meta { font-size: 13.5px; color: var(--muted); }
 .empresa dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 16px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 13.5px; }

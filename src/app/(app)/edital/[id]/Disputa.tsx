@@ -70,7 +70,7 @@ export function Checklist({ editalId, inicial, temResumo }: { editalId: string; 
       )}
       {itens.length === 0 && temResumo && (
         <button className="btn" disabled={pending} onClick={() => start(async () => setItens((await importarChecklistIA(editalId)).checklist))}>
-          <Icon name="sparkle" size={14} /> Trazer a lista do resumo IA
+          Trazer a lista do resumo IA
         </button>
       )}
       <form className="add-row" action={(fd) => start(async () => setItens((await addChecklist(editalId, String(fd.get("texto") ?? ""))).checklist))}>

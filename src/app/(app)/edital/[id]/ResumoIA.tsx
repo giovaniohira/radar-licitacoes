@@ -1,7 +1,6 @@
 "use client";
 
 import { useActionState, type ReactNode } from "react";
-import { Icon } from "@/components/icons";
 import { SubmitButton } from "@/components/SubmitButton";
 import { ROTULO_SEVERIDADE, ROTULO_VEREDITO, pegadinhasOrdenadas, type Resumo } from "@/lib/summary-tipos";
 import { adicionarAoPipeline } from "../../../actions/pipeline";
@@ -12,7 +11,6 @@ function Cabecalho({ sub }: { sub: string }) {
   return (
     <div className="ia-head">
       <div className="row">
-        <Icon name="sparkle" size={18} />
         <h2>O que você precisa saber</h2>
       </div>
       <p>{sub}</p>
@@ -197,7 +195,7 @@ export function ResumoIA({
           <form action={action}>
             <input type="hidden" name="edital" value={editalId} />
             <button type="submit" className="btn btn-primary" disabled={pending}>
-              <Icon name="sparkle" size={15} /> {pending ? "Lendo o edital… (até 1 min)" : "Resumir edital com IA"}
+              {pending ? "Lendo o edital… (até 1 min)" : "Resumir edital com IA"}
             </button>
           </form>
         ) : (
