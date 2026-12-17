@@ -68,6 +68,12 @@ export const ROTULO_VEREDITO: Record<Resumo["veredito"]["nivel"], string> = {
 
 export const ROTULO_SEVERIDADE: Record<Severidade, string> = { alta: "Alta", media: "Média", baixa: "Baixa" };
 
+/** A stored summary, re-validated on read: a row that no longer fits the schema counts as missing (and is regenerated). */
+export const lerResumo = (dados: unknown): Resumo | null => {
+  const r = ResumoSchema.safeParse(dados);
+  return r.success ? r.data : null;
+};
+
 /** Pegadinhas from the most to the least severe, keeping the model's order within one severity. */
 export const pegadinhasOrdenadas = (r: Pick<Resumo, "pegadinhas">): Pegadinha[] =>
   [...(r.pegadinhas ?? [])].sort((a, b) => SEVERIDADES.indexOf(a.severidade) - SEVERIDADES.indexOf(b.severidade));

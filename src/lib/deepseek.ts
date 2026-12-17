@@ -43,7 +43,7 @@ interface RespostaDeepSeek {
 }
 
 /** A reply that was cut, was not json or did not fit the schema: worth one more try. */
-class Incompleto extends ResumoError {
+export class Incompleto extends ResumoError {
   constructor() {
     super("O resumo veio incompleto; tente de novo.");
   }
@@ -80,7 +80,7 @@ async function umaChamada(
       thinking: { type: "disabled" },
       max_tokens: 12000, // the v2 summary runs 2-5k tokens
     }),
-    signal: AbortSignal.timeout(180_000),
+    signal: AbortSignal.timeout(90_000), // with the one retry, the worst case stays under 3 min
   }).catch((err: unknown) => {
     // Network error or timeout: the page shows a message instead of "unexpected failure".
     console.error("DeepSeek:", err instanceof Error ? err.message : err);

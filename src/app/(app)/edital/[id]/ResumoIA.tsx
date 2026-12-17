@@ -18,7 +18,7 @@ function Cabecalho({ sub }: { sub: string }) {
   );
 }
 
-const naoConsta = (v: string) => !v.trim() || /^n[aã]o (consta|informado)\.?$/i.test(v.trim());
+const naoConsta = (v: string) => !v.trim() || /^n[aã]o (consta|informado)\b/i.test(v.trim());
 
 const GRUPOS_HABILITACAO: [keyof Resumo["habilitacao"], string][] = [
   ["juridica", "Jurídica"],

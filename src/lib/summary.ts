@@ -2,9 +2,9 @@ import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import type { Pool } from "pg";
 import { inflateRawSync } from "node:zlib";
-import { extrairTexto, resumirTexto } from "./deepseek";
+import { Incompleto, extrairTexto, resumirTexto } from "./deepseek";
 import { fetchArquivos, pickEdital, type EditalRow } from "./pncp";
-import { RESUMO_VERSAO, ResumoError, ResumoSchema, SYSTEM_RESUMO, pedidoDeResumo, provedor, resumoConfigurado, type Resumo, type UsoDeTokens } from "./summary-tipos";
+import { RESUMO_VERSAO, ResumoError, ResumoSchema, SYSTEM_RESUMO, lerResumo, pedidoDeResumo, provedor, resumoConfigurado, type Resumo, type UsoDeTokens } from "./summary-tipos";
 
 export { RESUMO_VERSAO, ResumoError, ResumoSchema, provedor, resumoConfigurado, type Resumo, type UsoDeTokens };
 
@@ -115,7 +115,8 @@ export async function getOrCreateResumo(db: Pool, edital: EditalRow, userId: num
     edital.id,
     RESUMO_VERSAO,
   ]);
-  if (cached.rows[0]) return cached.rows[0];
+  const valido = cached.rows[0] && lerResumo(cached.rows[0].dados);
+  if (valido) return { dados: valido, documento: cached.rows[0].documento };
 
   const uso = await db.query<{ total: number }>(
     `insert into resumo_uso (user_id) values ($1)
@@ -131,7 +132,8 @@ export async function getOrCreateResumo(db: Pool, edital: EditalRow, userId: num
     const { dados, documento } = await gerarResumo(db, edital);
     return { dados, documento };
   } catch (err) {
-    await db.query(`update resumo_uso set total = total - 1 where user_id = $1 and dia = current_date`, [userId]);
+    // A malformed reply was paid for (twice, with the retry): it stays on the quota so it cannot be looped for free.
+    if (!(err instanceof Incompleto)) await db.query(`update resumo_uso set total = total - 1 where user_id = $1 and dia = current_date`, [userId]);
     if (err instanceof ResumoError) throw err;
     if (err instanceof Anthropic.APIError) {
       console.error("Claude API", err.status, err.message);

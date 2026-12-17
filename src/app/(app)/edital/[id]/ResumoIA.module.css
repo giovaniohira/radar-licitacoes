@@ -23,10 +23,10 @@
 .numeros dd.vazio { color: var(--subtle); }
 
 .pegadinhas { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
-.pegadinhas li { border: 1px solid var(--border); border-left: 4px solid var(--border-strong); padding: 10px 12px; display: grid; gap: 4px; }
+.pegadinhas li { overflow-wrap: anywhere; min-width: 0; border: 1px solid var(--border); border-left: 4px solid var(--border-strong); padding: 10px 12px; display: grid; gap: 4px; }
 .pegadinhas li p { font-size: 13px; line-height: 1.55; color: var(--text-2); }
 .pegTopo { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-.pegTopo strong { font-size: 13.5px; color: var(--text); }
+.pegTopo strong { overflow-wrap: anywhere; min-width: 0; font-size: 13.5px; color: var(--text); }
 .sev { font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; padding: 1px 6px; border-radius: var(--r); background: var(--surface-2); color: var(--muted); }
 .pegadinhas li.alta { border-left-color: var(--danger); background: var(--alert-bg); }
 .alta .sev { background: var(--danger-soft); color: var(--danger); }
@@ -37,12 +37,13 @@
 
 .datas { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; font-size: 13px; color: var(--text-2); }
 .datas li { display: grid; grid-template-columns: minmax(130px, max-content) 1fr; gap: 12px; }
+.datas li > span { overflow-wrap: anywhere; min-width: 0; }
 .datas li > span:first-child { color: var(--text); font-weight: 550; }
 
 .habilitacao { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px 24px; }
 .habilitacao h4 { font-size: 12px; font-weight: 650; letter-spacing: 0.03em; text-transform: uppercase; color: var(--subtle); margin-bottom: 4px; }
 .habilitacao ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
-.habilitacao li { position: relative; padding-left: 20px; font-size: 13px; line-height: 1.5; color: var(--text-2); }
+.habilitacao li { overflow-wrap: anywhere; min-width: 0; position: relative; padding-left: 20px; font-size: 13px; line-height: 1.5; color: var(--text-2); }
 .habilitacao li::before { content: ""; position: absolute; left: 0; top: 3px; width: 11px; height: 11px; border: 1.5px solid var(--border-strong); border-radius: var(--r); }
 
 @media (max-width: 560px) {

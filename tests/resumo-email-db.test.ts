@@ -66,6 +66,10 @@ describe.skipIf(!url)("resumo no e-mail (banco)", () => {
     const gerar = vi.fn().mockResolvedValue(GERADO);
     expect(await resumoParaEmail(db, e, { teto: 50, gerar })).toEqual(DADOS);
     expect(gerar).toHaveBeenCalledTimes(1);
+    // A v2 row that no longer parses counts as missing too.
+    await db.query(`update resumos set versao = 2, dados = '{"objeto":"quebrado"}' where edital_id = $1`, [e.id]);
+    await resumoParaEmail(db, e, { teto: 50, gerar });
+    expect(gerar).toHaveBeenCalledTimes(2);
   });
 
   it("returns null and gives the slot back when the summary cannot be made", async () => {
